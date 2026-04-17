@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RESCUE OPS - TACTICAL CONTROL</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #0a0a0a;
+  font-family: 'Consolas', 'Courier New', monospace;
+  color: #e0e0e0;
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ========== HEADER ========== */
+.header {
+  background: #000;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 8px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 50px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mission-title {
+  font-size: clamp(12px, 3vw, 16px);
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #fff;
+}
+
+.timestamp {
+  font-size: clamp(9px, 2vw, 11px);
+  color: #666;
+  letter-spacing: 1px;
+}
+
+.mode-badge {
+  padding: 4px 10px;
+  font-size: clamp(9px, 2vw, 11px);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  border: 1px solid;
+  background: #000;
+}
+
+.mode-manual {
+  color: #ffa500;
+  border-color: #ffa500;
+}
+
+.mode-auto {
+  color: #00ff00;
+  border-color: #00ff00;
+}
+
+/* ========== MAIN GRID ========== */
+.dashboard {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 1px;
+  background: #1a1a1a;
+  height: calc(100vh - 50px);
+  overflow: hidden;
+}
+
+/* ========== CARD SYSTEM ========== */
+.card {
+  background: #0a0a0a;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+}
+
+.card-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid #1a1a1a;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.card-title {
+  font-size: clamp(9px, 2vw, 11px);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #888;
+}
+
+.card-status {
+  font-size: clamp(8px, 1.8vw, 10px);
+  color: #00ff00;
+  letter-spacing: 1px;
+}
+
+.card-content {
+  flex: 1;
+  padding: clamp(12px, 3vw, 20px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  min-height: 0;
+}
+
+/* ========== RADAR SECTION ========== */
+.radar-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(15px, 4vw, 30px);
+  width: 100%;
+  max-width: 400px;
+}
+
+.radar-circle {
+  position: relative;
+  width: clamp(120px, 30vw, 200px);
+  height: clamp(120px, 30vw, 200px);
+  border: 1px solid #1a1a1a;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+  flex-shrink: 0;
+}
+
+.radar-grid {
+  position: absolute;
+  inset: 0;
+}
+
+.radar-ring {
+  position: absolute;
+  border: 1px solid #1a1a1a;
+  border-radius: 50%;
+}
+
+.ring-1 { inset: 20%; }
+.ring-2 { inset: 40%; }
+.ring-3 { inset: 60%; }
+
+.radar-line {
+  position: absolute;
+  width: 1px;
+  height: 100%;
+  background: #1a1a1a;
+  left: 50%;
+  transform-origin: center;
+}
+
+.line-h { transform: rotate(0deg); }
+.line-v { transform: rotate(90deg); }
+
+.distance-display {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.distance-number {
+  font-size: clamp(24px, 8vw, 48px);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+.distance-label {
+  font-size: clamp(8px, 2vw, 11px);
+  color: #666;
+  letter-spacing: 1.5px;
+  margin-top: 3px;
+}
+
+.threat-level {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.threat-label {
+  font-size: clamp(9px, 2vw, 11px);
+  color: #666;
+  letter-spacing: 1px;
+  min-width: 70px;
+}
+
+.threat-bar-bg {
+  flex: 1;
+  height: 4px;
+  background: #1a1a1a;
+  position: relative;
+  overflow: hidden;
+}
+
+.threat-bar-fill {
+  height: 100%;
+  background: #00ff00;
+  transition: width 0.3s ease, background 0.3s ease;
+}
+
+.threat-value {
+  font-size: clamp(9px, 2vw, 11px);
+  color: #fff;
+  min-width: 50px;
+  text-align: right;
+  font-weight: 700;
+}
+
+/* ========== VIDEO SECTION ========== */
+.video-wrapper {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+}
+
+.video-feed {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.video-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 12px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hud-item {
+  background: rgba(0, 0, 0, 0.8);
+  padding: 4px 10px;
+  font-size: clamp(8px, 1.8vw, 10px);
+  color: #00ff00;
+  border: 1px solid #1a1a1a;
+  letter-spacing: 1px;
+}
+
+.video-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: clamp(30px, 8vw, 40px);
+  height: clamp(30px, 8vw, 40px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+}
+
+.crosshair-h, .crosshair-v {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.crosshair-h {
+  width: 100%;
+  height: 1px;
+  top: 50%;
+}
+
+.crosshair-v {
+  width: 1px;
+  height: 100%;
+  left: 50%;
+}
+
+/* ========== STATUS SECTION ========== */
+.status-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(15px, 4vw, 30px);
+  width: 100%;
+  max-width: 400px;
+}
+
+.status-display {
+  width: clamp(120px, 30vw, 180px);
+  height: clamp(120px, 30vw, 180px);
+  border: 2px solid #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: #000;
+  flex-shrink: 0;
+}
+
+.status-text {
+  font-size: clamp(12px, 3vw, 18px);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-align: center;
+  z-index: 1;
+  padding: 10px;
+}
+
+.status-safe {
+  color: #00ff00;
+  border-color: #00ff00;
+}
+
+.status-alert {
+  color: #ff0000;
+  border-color: #ff0000;
+  animation: alert-blink 1s infinite;
+}
+
+@keyframes alert-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.status-corner {
+  position: absolute;
+  width: clamp(12px, 3vw, 20px);
+  height: clamp(12px, 3vw, 20px);
+  border: 2px solid;
+}
+
+.corner-tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+.corner-tr { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+.corner-bl { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+.corner-br { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+
+.status-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: clamp(9px, 2vw, 11px);
+  padding-bottom: 6px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.info-label {
+  color: #666;
+  letter-spacing: 1px;
+}
+
+.info-value {
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ========== CONTROL SECTION ========== */
+.control-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 3vw, 20px);
+  width: 100%;
+  max-width: 500px;
+}
+
+.joystick-container {
+  position: relative;
+  width: clamp(120px, 30vw, 180px);
+  height: clamp(120px, 30vw, 180px);
+  flex-shrink: 0;
+}
+
+.joystick-base {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #1a1a1a;
+  background: #000;
+  position: relative;
+  touch-action: none;
+  cursor: crosshair;
+  transition: opacity 0.3s ease;
+}
+
+.joystick-base.disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.joystick-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 2px;
+  background: #333;
+  transform: translate(-50%, -50%);
+}
+
+.joystick-stick {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: clamp(30px, 8vw, 50px);
+  height: clamp(30px, 8vw, 50px);
+  background: #1a1a1a;
+  border: 2px solid #666;
+  transition: all 0.1s ease;
+  border-radius: 4px;
+}
+
+.joystick-axes {
+  position: absolute;
+  inset: 0;
+}
+
+.axis-line {
+  position: absolute;
+  background: #1a1a1a;
+}
+
+.axis-h { width: 100%; height: 1px; top: 50%; }
+.axis-v { width: 1px; height: 100%; left: 50%; }
+
+.control-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.5vw, 16px);
+  width: 100%;
+}
+
+/* ========== MODE TOGGLE SWITCH ========== */
+.mode-toggle-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mode-toggle-label {
+  font-size: clamp(9px, 2vw, 11px);
+  color: #666;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.mode-toggle {
+  position: relative;
+  width: 100%;
+  height: clamp(40px, 10vw, 48px);
+  background: #000;
+  border: 2px solid #333;
+  display: flex;
+  cursor: pointer;
+  transition: border-color 0.3s ease;
+  border-radius: 2px;
+}
+
+.mode-toggle:hover {
+  border-color: #555;
+}
+
+.mode-option {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(9px, 2.2vw, 11px);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  transition: all 0.3s ease;
+  z-index: 1;
+  color: #666;
+}
+
+.mode-slider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: #ffa500;
+  transition: transform 0.3s ease, background 0.3s ease;
+  transform: translateX(0);
+}
+
+.mode-toggle.auto .mode-slider {
+  transform: translateX(100%);
+  background: #00ff00;
+}
+
+.mode-option.active {
+  color: #000;
+  font-weight: 900;
+}
+
+/* ========== SPEED CONTROL ========== */
+.speed-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.speed-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.speed-label {
+  font-size: clamp(9px, 2vw, 11px);
+  color: #666;
+  letter-spacing: 1px;
+}
+
+.speed-value {
+  font-size: clamp(11px, 2.5vw, 14px);
+  color: #00ff00;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.speed-slider-wrapper {
+  position: relative;
+  width: 100%;
+  height: clamp(32px, 8vw, 40px);
+  background: #000;
+  border: 2px solid #333;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 2px;
+}
+
+.speed-slider {
+  width: 100%;
+  height: 6px;
+  background: #1a1a1a;
+  outline: none;
+  border: none;
+  appearance: none;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.speed-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: clamp(18px, 4vw, 24px);
+  height: clamp(18px, 4vw, 24px);
+  background: #00ff00;
+  border: 3px solid #000;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(0, 255, 0, 0.6);
+  border-radius: 50%;
+}
+
+.speed-slider::-moz-range-thumb {
+  width: clamp(18px, 4vw, 24px);
+  height: clamp(18px, 4vw, 24px);
+  background: #00ff00;
+  border: 3px solid #000;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(0, 255, 0, 0.6);
+  border-radius: 50%;
+}
+
+.speed-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(to right, #00ff00 0%, #00ff00 50%, #1a1a1a 50%, #1a1a1a 100%);
+  border-radius: 3px;
+}
+
+.speed-slider::-moz-range-track {
+  height: 6px;
+  background: #1a1a1a;
+  border-radius: 3px;
+}
+
+.speed-markers {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 0 2px;
+}
+
+.speed-marker {
+  font-size: clamp(7px, 1.6vw, 9px);
+  color: #444;
+  letter-spacing: 0.5px;
+}
+
+/* ========== STOP BUTTON ========== */
+.stop-button-wrapper {
+  width: 100%;
+  margin-top: clamp(4px, 1vw, 8px);
+}
+
+.btn-stop {
+  width: 100%;
+  padding: clamp(14px, 3.5vw, 20px);
+  background: #1a0000;
+  border: 3px solid #ff0000;
+  color: #ff0000;
+  font-size: clamp(11px, 2.5vw, 14px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: 'Consolas', monospace;
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.btn-stop::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  background: #ff0000;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition: width 0.3s ease, height 0.3s ease;
+  z-index: 0;
+}
+
+.btn-stop:hover::before {
+  width: 400px;
+  height: 400px;
+}
+
+.btn-stop:hover {
+  color: #000;
+  box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
+}
+
+.btn-stop:active {
+  transform: scale(0.97);
+}
+
+.btn-stop span {
+  position: relative;
+  z-index: 1;
+}
+
+/* ========== RESPONSIVE BREAKPOINTS ========== */
+
+/* Tablet Portrait (768px and below) */
+@media (max-width: 768px) {
+  .dashboard {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto auto;
+    height: auto;
+    min-height: calc(100vh - 50px);
+  }
+  
+  .card {
+    min-height: 250px;
+    max-height: none;
+  }
+  
+  .header {
+    padding: 10px 12px;
+  }
+  
+  .mission-title {
+    letter-spacing: 1.5px;
+  }
+}
+
+/* Mobile Landscape and Small Tablets */
+@media (max-width: 600px) {
+  .card {
+    min-height: 220px;
+  }
+  
+  .card-content {
+    padding: 15px;
+  }
+  
+  .radar-main,
+  .status-main,
+  .control-main {
+    gap: 15px;
+  }
+  
+  .mode-toggle {
+    height: 44px;
+  }
+  
+  .speed-slider-wrapper {
+    height: 36px;
+  }
+}
+
+/* Small Mobile (480px and below) */
+@media (max-width: 480px) {
+  .header {
+    padding: 8px 10px;
+  }
+  
+  .header-left {
+    gap: 8px;
+  }
+  
+  .mission-title {
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  
+  .card {
+    min-height: 200px;
+  }
+  
+  .card-header {
+    padding: 10px 12px;
+  }
+  
+  .card-content {
+    padding: 12px;
+  }
+  
+  .control-buttons {
+    gap: 10px;
+  }
+  
+  .mode-toggle {
+    height: 40px;
+  }
+  
+  .btn-stop {
+    padding: 12px;
+  }
+}
+
+/* Large Screens (1920px and above) */
+@media (min-width: 1920px) {
+  .dashboard {
+    max-width: 1920px;
+    margin: 0 auto;
+  }
+  
+  .radar-circle,
+  .joystick-container,
+  .status-display {
+    width: 220px;
+    height: 220px;
+  }
+  
+  .distance-number {
+    font-size: 52px;
+  }
+}
+
+/* Ultra-wide Screens */
+@media (min-width: 2560px) {
+  .dashboard {
+    gap: 2px;
+  }
+  
+  .card-content {
+    padding: 30px;
+  }
+}
+
+/* Touch Device Optimizations */
+@media (hover: none) and (pointer: coarse) {
+  .mode-toggle,
+  .btn-stop {
+    min-height: 48px;
+  }
+  
+  .speed-slider::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+  }
+  
+  .speed-slider::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+  }
+  
+  .joystick-stick {
+    width: 55px;
+    height: 55px;
+  }
+}
+
+/* Portrait Mode Optimization */
+@media (orientation: portrait) and (max-width: 768px) {
+  .dashboard {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto auto;
+  }
+  
+  .card:nth-child(2) {
+    order: -1; /* Video feed first on portrait */
+  }
+}
+
+/* Landscape Mode on Small Devices */
+@media (orientation: landscape) and (max-height: 600px) {
+  .dashboard {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  
+  .header {
+    min-height: 40px;
+  }
+  
+  .card-content {
+    padding: 10px;
+  }
+  
+  .radar-main,
+  .status-main,
+  .control-main {
+    gap: 10px;
+  }
+}
+
+/* High DPI Displays */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  .radar-line,
+  .axis-line,
+  .crosshair-h,
+  .crosshair-v {
+    transform: translateZ(0);
+  }
+}
+</style>
+</head>
+<body>
+  
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-left">
+      <div class="mission-title">RESCUE OPS CONTROL</div>
+      <div class="timestamp" id="timestamp">--:--:--</div>
+    </div>
+    <div class="mode-badge mode-manual" id="modeBadge">MANUAL</div>
+  </div>
+
+  <!-- DASHBOARD GRID -->
+  <div class="dashboard">
+    
+    <!-- CARD 1: RADAR -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">PROXIMITY RADAR</div>
+        <div class="card-status">ACTIVE</div>
+      </div>
+      <div class="card-content">
+        <div class="radar-main">
+          <div class="radar-circle">
+            <div class="radar-grid">
+              <div class="radar-ring ring-1"></div>
+              <div class="radar-ring ring-2"></div>
+              <div class="radar-ring ring-3"></div>
+              <div class="radar-line line-h"></div>
+              <div class="radar-line line-v"></div>
+            </div>
+            <div class="distance-display">
+              <div class="distance-number" id="distanceValue">--</div>
+              <div class="distance-label">CENTIMETERS</div>
+            </div>
+          </div>
+          <div class="threat-level">
+            <div class="threat-label">PROXIMITY</div>
+            <div class="threat-bar-bg">
+              <div class="threat-bar-fill" id="threatBar"></div>
+            </div>
+            <div class="threat-value" id="threatPercent">0%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CARD 2: VIDEO FEED -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">SURVEILLANCE FEED</div>
+        <div class="card-status">STREAM ACTIVE</div>
+      </div>
+      <div class="card-content" style="padding: 0;">
+        <div class="video-wrapper">
+          <img class="video-feed" src="http://10.12.58.1:5000/video" alt="Video Feed">
+          <div class="video-hud">
+            <div class="hud-item">AI DETECTION: ON</div>
+            <div class="hud-item">REC</div>
+          </div>
+          <div class="video-crosshair">
+            <div class="crosshair-h"></div>
+            <div class="crosshair-v"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CARD 3: CONTROL -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">ROVER CONTROL</div>
+        <div class="card-status" id="controlStatus">STANDBY</div>
+      </div>
+      <div class="card-content">
+        <div class="control-main">
+          <!-- Joystick -->
+          <div class="joystick-container">
+            <div class="joystick-base" id="joyBase">
+              <div class="joystick-axes">
+                <div class="axis-line axis-h"></div>
+                <div class="axis-line axis-v"></div>
+              </div>
+              <div class="joystick-center"></div>
+              <div class="joystick-stick" id="stick"></div>
+            </div>
+          </div>
+          
+          <div class="control-buttons">
+            <!-- Mode Toggle -->
+            <div class="mode-toggle-container">
+              <div class="mode-toggle-label">CONTROL MODE</div>
+              <div class="mode-toggle" id="modeToggle" onclick="toggleMode()">
+                <div class="mode-slider"></div>
+                <div class="mode-option manual-opt" id="manualOpt">MANUAL</div>
+                <div class="mode-option auto-opt" id="autoOpt">AUTO</div>
+              </div>
+            </div>
+            
+            <!-- Speed Control -->
+            <div class="speed-control">
+              <div class="speed-header">
+                <div class="speed-label">SPEED CONTROL</div>
+                <div class="speed-value" id="speedValue">50%</div>
+              </div>
+              <div class="speed-slider-wrapper">
+                <input type="range" class="speed-slider" id="speedSlider" min="0" max="100" value="50">
+              </div>
+              <div class="speed-markers">
+                <span class="speed-marker">0</span>
+                <span class="speed-marker">25</span>
+                <span class="speed-marker">50</span>
+                <span class="speed-marker">75</span>
+                <span class="speed-marker">100</span>
+              </div>
+            </div>
+            
+            <!-- Emergency Stop Button -->
+            <div class="stop-button-wrapper">
+              <button class="btn-stop" id="stopBtn" onclick="emergencyStop()">
+                <span>⬛ EMERGENCY STOP</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CARD 4: STATUS -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">THREAT ASSESSMENT</div>
+        <div class="card-status">MONITORING</div>
+      </div>
+      <div class="card-content">
+        <div class="status-main">
+          <div class="status-display status-safe" id="statusBox">
+            <div class="status-corner corner-tl"></div>
+            <div class="status-corner corner-tr"></div>
+            <div class="status-corner corner-bl"></div>
+            <div class="status-corner corner-br"></div>
+            <div class="status-text" id="statusText">ALL CLEAR</div>
+          </div>
+          <div class="status-info">
+            <div class="info-row">
+              <div class="info-label">DETECTION</div>
+              <div class="info-value" id="detectionStatus">NONE</div>
+            </div>
+            <div class="info-row">
+              <div class="info-label">DISTANCE</div>
+              <div class="info-value" id="statusDistance">-- CM</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let isAuto = false;
+    let currentSpeed = 50; // Default speed percentage
+
+    // Update timestamp
+    function updateTimestamp() {
+      const now = new Date();
+      const time = now.toTimeString().split(' ')[0];
+      document.getElementById('timestamp').textContent = time;
+    }
+    setInterval(updateTimestamp, 1000);
+    updateTimestamp();
+
+    // Speed control with visual feedback
+    const speedSlider = document.getElementById('speedSlider');
+    const speedValue = document.getElementById('speedValue');
+    
+    function updateSpeedColor(speed) {
+      let color, shadowColor;
+      if (speed < 30) {
+        color = '#00ff00';
+        shadowColor = 'rgba(0, 255, 0, 0.6)';
+      } else if (speed < 70) {
+        color = '#ffa500';
+        shadowColor = 'rgba(255, 165, 0, 0.6)';
+      } else {
+        color = '#ff0000';
+        shadowColor = 'rgba(255, 0, 0, 0.6)';
+      }
+      
+      speedValue.style.color = color;
+      
+      // Update slider thumb color (for webkit browsers)
+      const styleSheet = document.styleSheets[0];
+      const rules = Array.from(styleSheet.cssRules);
+      
+      // Find and update webkit thumb rule
+      const webkitRule = rules.find(rule => 
+        rule.selectorText === '.speed-slider::-webkit-slider-thumb'
+      );
+      if (webkitRule) {
+        webkitRule.style.background = color;
+        webkitRule.style.boxShadow = `0 0 10px ${shadowColor}`;
+      }
+      
+      // Find and update moz thumb rule
+      const mozRule = rules.find(rule => 
+        rule.selectorText === '.speed-slider::-moz-range-thumb'
+      );
+      if (mozRule) {
+        mozRule.style.background = color;
+        mozRule.style.boxShadow = `0 0 10px ${shadowColor}`;
+      }
+    }
+    
+    speedSlider.addEventListener('input', (e) => {
+      currentSpeed = parseInt(e.target.value);
+      speedValue.textContent = currentSpeed + '%';
+      
+      updateSpeedColor(currentSpeed);
+      
+      // Send speed update to server
+      fetch('/speed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ speed: currentSpeed })
+      }).catch(err => console.error('Speed update error:', err));
+    });
+
+    // Initialize speed color
+    updateSpeedColor(50);
+
+    // Toggle control mode
+    function toggleMode() {
+      isAuto = !isAuto;
+      const toggle = document.getElementById('modeToggle');
+      const badge = document.getElementById('modeBadge');
+      const status = document.getElementById('controlStatus');
+      const joyBase = document.getElementById('joyBase');
+      const manualOpt = document.getElementById('manualOpt');
+      const autoOpt = document.getElementById('autoOpt');
+      
+      if (isAuto) {
+        toggle.classList.add('auto');
+        badge.textContent = 'AUTO';
+        badge.className = 'mode-badge mode-auto';
+        status.textContent = 'AUTO PILOT';
+        joyBase.classList.add('disabled');
+        manualOpt.classList.remove('active');
+        autoOpt.classList.add('active');
+        
+        // Reset joystick when switching to auto
+        resetStick();
+      } else {
+        toggle.classList.remove('auto');
+        badge.textContent = 'MANUAL';
+        badge.className = 'mode-badge mode-manual';
+        status.textContent = 'STANDBY';
+        joyBase.classList.remove('disabled');
+        manualOpt.classList.add('active');
+        autoOpt.classList.remove('active');
+      }
+      
+      // Send mode change to server
+      fetch('/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: isAuto ? 'auto' : 'manual' })
+      }).catch(err => console.error('Mode change error:', err));
+    }
+
+    // Initialize mode display
+    document.getElementById('manualOpt').classList.add('active');
+
+    // Emergency stop
+    function emergencyStop() {
+      const stopBtn = document.getElementById('stopBtn');
+      const status = document.getElementById('controlStatus');
+      
+      // Visual feedback
+      stopBtn.style.transform = 'scale(0.95)';
+      setTimeout(() => {
+        stopBtn.style.transform = 'scale(1)';
+      }, 200);
+      
+      // Reset joystick
+      resetStick();
+      
+      // Update status
+      if (!isAuto) {
+        status.textContent = 'EMERGENCY STOP';
+        setTimeout(() => {
+          status.textContent = 'STANDBY';
+        }, 2000);
+      }
+      
+      // Send stop command to server
+      fetch('/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'stop' })
+      }).catch(err => console.error('Stop command error:', err));
+    }
+
+    // ========== JOYSTICK FUNCTIONALITY ==========
+    const joyBase = document.getElementById('joyBase');
+    const stick = document.getElementById('stick');
+    const controlStatus = document.getElementById('controlStatus');
+    
+    let isDragging = false;
+    let baseRect = null;
+    let centerX = 0;
+    let centerY = 0;
+    let maxDistance = 0;
+
+    function initJoystick() {
+      baseRect = joyBase.getBoundingClientRect();
+      centerX = baseRect.width / 2;
+      centerY = baseRect.height / 2;
+      const stickSize = stick.getBoundingClientRect().width / 2;
+      maxDistance = baseRect.width / 2 - stickSize;
+    }
+
+    function getPosition(clientX, clientY) {
+      if (!baseRect) initJoystick();
+      
+      let x = clientX - baseRect.left - centerX;
+      let y = clientY - baseRect.top - centerY;
+      
+      // Limit to circle
+      const distance = Math.sqrt(x * x + y * y);
+      if (distance > maxDistance) {
+        const angle = Math.atan2(y, x);
+        x = Math.cos(angle) * maxDistance;
+        y = Math.sin(angle) * maxDistance;
+      }
+      
+      return { x, y, distance };
+    }
+
+    function updateStick(x, y) {
+      stick.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    }
+
+    function sendCommand(x, y) {
+      if (isAuto) return; // Don't send commands in auto mode
+      
+      // Normalize to -100 to 100 range
+      const xPercent = Math.round((x / maxDistance) * 100);
+      const yPercent = Math.round((y / maxDistance) * 100);
+      
+      // Apply speed multiplier
+      const adjustedX = Math.round((xPercent * currentSpeed) / 100);
+      const adjustedY = Math.round((yPercent * currentSpeed) / 100);
+      
+      // Determine direction
+      let direction = 'stop';
+      if (Math.abs(xPercent) < 20 && Math.abs(yPercent) < 20) {
+        direction = 'stop';
+      } else if (yPercent < -30) {
+        if (xPercent > 30) direction = 'forward_right';
+        else if (xPercent < -30) direction = 'forward_left';
+        else direction = 'forward';
+      } else if (yPercent > 30) {
+        if (xPercent > 30) direction = 'backward_right';
+        else if (xPercent < -30) direction = 'backward_left';
+        else direction = 'backward';
+      } else if (xPercent > 30) {
+        direction = 'right';
+      } else if (xPercent < -30) {
+        direction = 'left';
+      }
+      
+      // Send to server
+      fetch('/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          direction: direction,
+          x: adjustedX, 
+          y: -adjustedY, // Invert Y for intuitive up=forward
+          speed: currentSpeed
+        })
+      }).catch(err => console.error('Control error:', err));
+      
+      // Update status
+      if (!isAuto) {
+        controlStatus.textContent = direction.toUpperCase().replace('_', ' ');
+      }
+    }
+
+    function resetStick() {
+      updateStick(0, 0);
+      sendCommand(0, 0);
+      if (!isAuto) {
+        controlStatus.textContent = 'STANDBY';
+      }
+    }
+
+    // Mouse events
+    joyBase.addEventListener('mousedown', (e) => {
+      if (isAuto) return;
+      isDragging = true;
+      baseRect = joyBase.getBoundingClientRect();
+      const pos = getPosition(e.clientX, e.clientY);
+      updateStick(pos.x, pos.y);
+      sendCommand(pos.x, pos.y);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging || isAuto) return;
+      const pos = getPosition(e.clientX, e.clientY);
+      updateStick(pos.x, pos.y);
+      sendCommand(pos.x, pos.y);
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isDragging) {
+        isDragging = false;
+        resetStick();
+      }
+    });
+
+    // Touch events
+    joyBase.addEventListener('touchstart', (e) => {
+      if (isAuto) return;
+      e.preventDefault();
+      isDragging = true;
+      baseRect = joyBase.getBoundingClientRect();
+      const touch = e.touches[0];
+      const pos = getPosition(touch.clientX, touch.clientY);
+      updateStick(pos.x, pos.y);
+      sendCommand(pos.x, pos.y);
+    });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!isDragging || isAuto) return;
+      e.preventDefault();
+      const touch = e.touches[0];
+      const pos = getPosition(touch.clientX, touch.clientY);
+      updateStick(pos.x, pos.y);
+      sendCommand(pos.x, pos.y);
+    }, { passive: false });
+
+    document.addEventListener('touchend', () => {
+      if (isDragging) {
+        isDragging = false;
+        resetStick();
+      }
+    });
+
+    // Initialize on load and resize
+    window.addEventListener('resize', () => {
+      initJoystick();
+      resetStick();
+    });
+    
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        initJoystick();
+        resetStick();
+      }, 100);
+    });
+    
+    initJoystick();
+
+    // Distance and status monitoring
+    setInterval(() => {
+      fetch("/distance")
+        .then(res => res.text())
+        .then(d => {
+          d = parseInt(d);
+          
+          // Update distance displays
+          document.getElementById('distanceValue').textContent = d;
+          document.getElementById('statusDistance').textContent = d + ' CM';
+          
+          // Update threat bar (inverse: closer = higher threat)
+          let percent = Math.min(Math.max((200 - d) / 200 * 100, 0), 100);
+          document.getElementById('threatBar').style.width = percent + '%';
+          document.getElementById('threatPercent').textContent = Math.round(percent) + '%';
+          
+          // Color coding
+          const bar = document.getElementById('threatBar');
+          if (percent < 30) {
+            bar.style.background = '#00ff00';
+          } else if (percent < 70) {
+            bar.style.background = '#ffa500';
+          } else {
+            bar.style.background = '#ff0000';
+          }
+          
+          // Update status
+          const statusBox = document.getElementById('statusBox');
+          const statusText = document.getElementById('statusText');
+          const detection = document.getElementById('detectionStatus');
+          
+          if (d > 0 && d < 50) {
+            statusBox.className = 'status-display status-alert';
+            statusText.textContent = 'HUMAN DETECTED';
+            detection.textContent = 'POSITIVE';
+          } else {
+            statusBox.className = 'status-display status-safe';
+            statusText.textContent = 'ALL CLEAR';
+            detection.textContent = 'NONE';
+          }
+        })
+        .catch(err => {
+          console.error('Distance fetch error:', err);
+        });
+    }, 400);
+  </script>
+</body>
+</html>
+
+don't make the cards scrollable, speed slider animation too bad and not suitable for this theme, last card always displaying all clear if the human detected in radar or in video it should intimate or alert, enlarge the size of video frame and joystick should be little enlarged so that it will be easy to control

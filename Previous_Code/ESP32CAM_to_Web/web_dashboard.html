@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NRESCUE · Mission Control</title>
+
+  <!-- ① Leaflet CSS must be in head BEFORE leaflet.js -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+
+  <!-- ② Load ALL scripts here in head with defer — they execute after DOM is parsed -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:    #0e0f11;
+      --sur:   #161820;
+      --sur2:  #1d1f25;
+      --bdr:   #2a2d38;
+      --blue:  #3b82f6;
+      --red:   #ef4444;
+      --green: #22c55e;
+      --text:  #e2e8f0;
+      --muted: #64748b;
+      --mono:  'Share Tech Mono', monospace;
+      --ui:    'Exo 2', sans-serif;
+      --gap:   10px;
+      --pad:   12px;
+      --r:     8px;
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--ui); overflow-x: hidden; }
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-thumb { background: var(--bdr); border-radius: 2px; }
+
+    .app { width: 100%; max-width: 1280px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; gap: var(--gap); padding-bottom: 24px; }
+
+    /* ── Header ── */
+    .header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--bdr); position: sticky; top: 0; background: var(--bg); z-index: 500; }
+    .h-dot  { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); flex-shrink: 0; animation: blink 2s infinite; }
+    @keyframes blink { 0%,100%{ opacity:1 } 50%{ opacity:.3 } }
+    .h-title { font-family: var(--mono); font-size: clamp(.85rem,2.5vw,1.1rem); letter-spacing: .12em; }
+    .h-title small { color: var(--muted); font-size: .7em; letter-spacing: .18em; margin-left: 6px; }
+    .h-btn  { margin-left: auto; background: transparent; border: 1px solid var(--bdr); color: var(--muted); font-family: var(--mono); font-size: clamp(.58rem,1.4vw,.68rem); padding: 5px 11px; border-radius: var(--r); cursor: pointer; white-space: nowrap; transition: border-color .2s, color .2s; }
+    .h-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .h-btn.connected { border-color: var(--green); color: var(--green); }
+
+    /* ── Grid ── */
+    .top-grid { display: grid; gap: var(--gap); padding: 0 var(--pad); grid-template-columns: 1fr; grid-template-areas: "cam" "gps"; }
+    @media (min-width: 600px)  { .top-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "cam gps"; } }
+    @media (min-width: 1024px) { .top-grid { grid-template-columns: 1.4fr 1fr 220px; grid-template-areas: "cam gps joy"; } }
+
+    /* ── Panel ── */
+    .panel { background: var(--sur); border: 1px solid var(--bdr); border-radius: var(--r); display: flex; flex-direction: column; }
+    .pbar  { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--bdr); flex-shrink: 0; }
+    .pfoot { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--bdr); flex-shrink: 0; }
+
+    /* ── Badges ── */
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; font-family: var(--mono); font-size: clamp(.56rem,1.2vw,.66rem); letter-spacing: .08em; white-space: nowrap; }
+    .badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .badge-off  { background: rgba(239,68,68,.12);  color: var(--red);   border: 1px solid rgba(239,68,68,.25); }
+    .badge-on   { background: rgba(34,197,94,.12);  color: var(--green); border: 1px solid rgba(34,197,94,.25); }
+    .badge-mute { color: var(--muted); border: 1px solid var(--bdr); }
+
+    /* ── Camera ── */
+    .cam-panel { grid-area: cam; overflow: hidden; }
+    .stream-row { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+    .stream-input { background: var(--sur2); border: 1px solid var(--bdr); color: var(--text); font-family: var(--mono); font-size: clamp(.56rem,1.2vw,.64rem); padding: 4px 8px; border-radius: 4px; width: clamp(120px,20vw,200px); outline: none; transition: border-color .2s; }
+    .stream-input::placeholder { color: var(--muted); }
+    .stream-input:focus { border-color: var(--blue); }
+    .go-btn { background: var(--blue); border: none; color: #fff; font-family: var(--mono); font-size: .63rem; padding: 4px 9px; border-radius: 4px; cursor: pointer; }
+    .go-btn:hover { opacity: .85; }
+
+    .cam-view {
+      position: relative; background: #0a0b0d;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      height: 260px;
+    }
+    @media (min-width: 600px)  { .cam-view { height: 300px; } }
+    @media (min-width: 1024px) { .cam-view { height: 360px; } }
+
+    .cam-view::before, .cam-view::after { content:''; position:absolute; width:13px; height:13px; border-color:var(--blue); border-style:solid; opacity:.45; z-index:3; pointer-events:none; }
+    .cam-view::before { top:7px; right:7px; border-width:1px 1px 0 0; }
+    .cam-view::after  { bottom:7px; left:7px; border-width:0 0 1px 1px; }
+
+    #mjpegStream { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+    .cam-view.active #mjpegStream { display:block; }
+    .cam-view.active .cam-offline  { display:none; }
+
+    .cam-offline { display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--muted); }
+    .cam-ico { width:44px; height:44px; border:2px solid var(--bdr); border-radius:8px; display:flex; align-items:center; justify-content:center; position:relative; }
+    .cam-ico::before { content:''; width:20px; height:14px; border:2px solid var(--muted); border-radius:3px; }
+    .cam-ico::after  { content:''; position:absolute; top:9px; width:7px; height:7px; border-radius:50%; border:2px solid var(--muted); }
+    .cam-offline p     { font-size:.77rem; }
+    .cam-offline small { font-family:var(--mono); font-size:.6rem; color:#3a3f50; }
+
+    /* ── Confidence overlay ── */
+    .conf-overlay { position:absolute; top:10px; left:10px; z-index:5; background:rgba(14,15,17,.30); border:1px solid rgba(255,255,255,.07); border-radius:6px; padding:6px 10px; display:none; flex-direction:column; gap:4px; backdrop-filter:blur(8px); }
+    .cam-view.active .conf-overlay { display:flex; }
+    .conf-lbl  { font-family:var(--mono); font-size:.56rem; color:rgba(255,255,255,.4); letter-spacing:.1em; }
+    .conf-val  { font-family:var(--mono); font-size:1.1rem; font-weight:700; line-height:1; }
+    .conf-bg   { width:90px; height:3px; background:rgba(255,255,255,.1); border-radius:2px; overflow:hidden; margin-top:2px; }
+    .conf-fill { height:100%; width:0%; border-radius:2px; transition:width .4s, background .4s; }
+
+    /* ── Detection badge ──────────────────────────────────────────────────────
+       IMPORTANT: write the two states as completely separate rules with !important
+       so there is zero chance of CSS specificity conflicts.
+    ── */
+    .det-badge {
+      position: absolute;
+      top: 10px; right: 10px;
+      z-index: 5;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: var(--mono);
+      font-size: .64rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      backdrop-filter: blur(8px);
+      display: none;           /* hidden until stream starts */
+      align-items: center;
+      gap: 6px;
+      /* ── default = NO PERSON = GREEN ── */
+      background: rgba(34,197,94,.15) !important;
+      border:     1px solid rgba(34,197,94,.5) !important;
+      color:      #22c55e !important;
+    }
+    /* stream active → show the badge */
+    .cam-view.active .det-badge { display: flex; }
+
+    /* PERSON detected → override everything to RED */
+    .cam-view.active .det-badge.person {
+      background: rgba(239,68,68,.15) !important;
+      border:     1px solid rgba(239,68,68,.5) !important;
+      color:      #ef4444 !important;
+    }
+
+    .det-dot { width:6px; height:6px; border-radius:50%; background:currentColor; flex-shrink:0; animation:blink 1s infinite; }
+
+    /* ── Footer ── */
+    .dist-lbl { font-family:var(--mono); font-size:.67rem; color:var(--muted); letter-spacing:.06em; }
+    .dist-val  { color:var(--text); margin-left:3px; }
+    .fs-btn    { margin-left:auto; background:none; border:1px solid var(--bdr); color:var(--muted); width:26px; height:26px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:.7rem; transition:all .2s; }
+    .fs-btn:hover { border-color:var(--blue); color:var(--blue); }
+
+    /* ── GPS Map ── */
+    .gps-panel { grid-area: gps; overflow: hidden; }
+    .gps-dot    { width:6px; height:6px; border-radius:50%; background:var(--muted); flex-shrink:0; transition:background .3s,box-shadow .3s; }
+    .gps-dot.on { background:var(--green); box-shadow:0 0 6px var(--green); animation:blink 1.5s infinite; }
+    .gps-title  { font-family:var(--mono); font-size:clamp(.58rem,1.3vw,.68rem); letter-spacing:.14em; color:var(--muted); }
+    .gps-coords { margin-left:auto; font-family:var(--mono); font-size:clamp(.53rem,1.1vw,.6rem); color:var(--muted); }
+    .gps-coords span { color:var(--green); }
+    .gps-wait  { color:#3a3f50; }
+    .map-info  { font-family:var(--mono); font-size:.6rem; color:var(--muted); }
+    .trail-btn { margin-left:auto; background:none; border:1px solid var(--bdr); color:var(--muted); font-family:var(--mono); font-size:.6rem; padding:3px 8px; border-radius:4px; cursor:pointer; transition:all .2s; letter-spacing:.06em; }
+    .trail-btn:hover,.trail-btn.on { border-color:var(--blue); color:var(--blue); background:rgba(59,130,246,.1); }
+    .robot-dot { width:14px; height:14px; background:var(--blue); border:2px solid #fff; border-radius:50%; box-shadow:0 0 8px rgba(59,130,246,.8); }
+
+    /* ③ Map height — must be explicit pixels, NOT % or auto */
+    #map { width:100%; height:260px; }
+    @media (min-width:600px)  { #map { height:300px; } }
+    @media (min-width:1024px) { #map { height:360px; } }
+
+    /* Dark tile filter */
+    .leaflet-tile { filter:brightness(.7) saturate(.6) hue-rotate(180deg) invert(1); }
+    .leaflet-container { background:#0a0b0d; }
+
+    /* ── Joystick panel (desktop) ── */
+    .joy-panel { grid-area:joy; display:none; }
+    @media (min-width:1024px) { .joy-panel { display:flex; } }
+    .joy-wrap  { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:14px; }
+
+    /* ④ Hard-coded px size — nipplejs MUST be able to read offsetWidth/offsetHeight > 0 */
+    #zone_joy_side {
+      width:  160px;
+      height: 160px;
+      background: var(--sur2);
+      border-radius: 50%;
+      border: 1px solid var(--bdr);
+      position: relative;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ── Control Deck ── */
+    .deck       { background:var(--sur); border:1px solid var(--bdr); border-radius:var(--r); padding:var(--pad); margin:0 var(--pad); }
+    .deck-title { font-family:var(--mono); font-size:.63rem; letter-spacing:.18em; color:var(--muted); margin-bottom:12px; }
+    .ctrl-strip { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+
+    .auto-tog { display:flex; align-items:center; gap:8px; background:var(--sur2); border:1px solid var(--bdr); border-radius:6px; padding:7px 10px; flex-shrink:0; }
+    .auto-lbl { font-family:var(--mono); font-size:clamp(.58rem,1.3vw,.68rem); line-height:1.3; white-space:nowrap; }
+    .sw { position:relative; width:40px; height:20px; flex-shrink:0; }
+    .sw input { opacity:0; width:0; height:0; }
+    .sw-track { position:absolute; inset:0; background:var(--bdr); border-radius:10px; cursor:pointer; transition:background .25s; }
+    .sw-track::before { content:''; position:absolute; width:14px; height:14px; left:3px; top:3px; background:var(--muted); border-radius:50%; transition:transform .25s,background .25s; }
+    .sw input:checked + .sw-track { background:rgba(59,130,246,.3); border:1px solid var(--blue); }
+    .sw input:checked + .sw-track::before { transform:translateX(20px); background:var(--blue); }
+
+    .estop { background:var(--red); border:none; color:#fff; font-family:var(--mono); font-size:clamp(.62rem,1.5vw,.74rem); font-weight:700; letter-spacing:.08em; padding:9px 14px; border-radius:6px; cursor:pointer; white-space:nowrap; flex-shrink:0; transition:opacity .15s,transform .1s; }
+    .estop:hover  { opacity:.9; }
+    .estop:active { transform:scale(.97); }
+
+    .sliders  { display:flex; gap:12px; flex:1; min-width:160px; }
+    .spd-row  { flex:1; display:flex; flex-direction:column; gap:4px; }
+    .spd-hdr  { display:flex; justify-content:space-between; font-family:var(--mono); font-size:clamp(.53rem,1.1vw,.62rem); color:var(--muted); letter-spacing:.05em; }
+    .spd-hdr span { color:var(--text); }
+
+    input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:3px; border-radius:2px; background:var(--bdr); outline:none; cursor:pointer; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; border-radius:50%; background:var(--blue); border:2px solid var(--bg); box-shadow:0 0 0 1px var(--blue); cursor:pointer; }
+    input[type=range]::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:var(--blue); border:2px solid var(--bg); cursor:pointer; }
+
+    /* ── Inline joystick (mobile/tablet) ── */
+    .joy-inline { display:flex; flex-direction:column; align-items:center; gap:8px; }
+    @media (min-width:1024px) { .joy-inline { display:none; } }
+
+    /* ④ same fix — hard-coded px */
+    #zone_joy {
+      width:  200px;
+      height: 200px;
+      background: var(--sur2);
+      border-radius: 50%;
+      border: 1px solid var(--bdr);
+      position: relative;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .joy-lbl  { font-family:var(--mono); font-size:.62rem; color:var(--muted); letter-spacing:.1em; }
+    .joy-vals { font-family:var(--mono); font-size:.65rem; color:var(--muted); display:flex; gap:16px; }
+    .joy-vals span { color:var(--text); }
+
+    /* ── Fullscreen ── */
+    .cam-panel.fullscreen { position:fixed; inset:0; margin:0; border-radius:0; z-index:200; display:flex; flex-direction:column; }
+    .cam-panel.fullscreen .cam-view { flex:1; height:auto; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <header class="header">
+    <div class="h-dot"></div>
+    <div class="h-title">NRESCUE <small>MISSION CONTROL</small></div>
+    <button class="h-btn" id="connectBtn">CONNECT</button>
+  </header>
+
+  <div class="top-grid">
+
+    <!-- Camera Panel -->
+    <div class="panel cam-panel" id="cameraPanel">
+      <div class="pbar">
+        <span class="badge badge-off" id="statusBadge">OFFLINE</span>
+        <span class="badge badge-mute" id="detectionBadge">DETECTION OFF</span>
+        <div class="stream-row">
+          <input class="stream-input" id="backendUrl" type="text" placeholder="192.168.x.x:5000" value="localhost:5000">
+          <button class="go-btn" id="streamGoBtn">CONNECT</button>
+        </div>
+      </div>
+
+      <div class="cam-view" id="camView">
+        <!-- Confidence — top left -->
+        <div class="conf-overlay">
+          <span class="conf-lbl">CONFIDENCE</span>
+          <span class="conf-val" id="confVal" style="color:#22c55e">0.0%</span>
+          <div class="conf-bg"><div class="conf-fill" id="confFill"></div></div>
+        </div>
+
+        <!-- Detection — top right. Green = no person. Red = person. -->
+        <div class="det-badge" id="detBadge">
+          <span class="det-dot"></span>
+          <span id="detText">NO PERSON</span>
+        </div>
+
+        <img id="mjpegStream" alt="" crossorigin="anonymous">
+
+        <div class="cam-offline">
+          <div class="cam-ico"></div>
+          <p>Detection Offline</p>
+          <small>Enter backend IP and press CONNECT</small>
+        </div>
+      </div>
+
+      <div class="pfoot">
+        <span class="dist-lbl">DIST:&nbsp;<span class="dist-val" id="dist">--</span>&nbsp;cm</span>
+        <button class="fs-btn" id="fullscreenBtn">⛶</button>
+      </div>
+    </div>
+
+    <!-- GPS Map Panel -->
+    <div class="panel gps-panel">
+      <div class="pbar">
+        <div class="gps-dot" id="gpsDot"></div>
+        <span class="gps-title">GPS TRACKER</span>
+        <div class="gps-coords" id="gpsCoords"><span class="gps-wait">Waiting for signal…</span></div>
+      </div>
+      <div id="map"></div>
+      <div class="pfoot">
+        <span class="map-info" id="mapInfo">No fix</span>
+        <button class="trail-btn on" id="trailBtn">TRAIL ON</button>
+      </div>
+    </div>
+
+    <!-- Joystick Sidebar -->
+    <div class="panel joy-panel">
+      <div class="pbar"><span class="joy-lbl">JOYSTICK</span></div>
+      <div class="joy-wrap">
+        <div id="zone_joy_side"></div>
+        <div class="joy-vals">L:&nbsp;<span id="lS">0</span>&nbsp;&nbsp;R:&nbsp;<span id="rS">0</span></div>
+      </div>
+    </div>
+
+  </div><!-- top-grid -->
+
+  <!-- Control Deck -->
+  <div class="deck">
+    <div class="deck-title">CONTROL DECK</div>
+    <div class="ctrl-strip">
+      <div class="auto-tog">
+        <span class="auto-lbl">AUTONOMOUS<br>MODE</span>
+        <label class="sw"><input type="checkbox" id="autoMode"><span class="sw-track"></span></label>
+      </div>
+      <button class="estop" id="estopBtn">⬛ EMERGENCY STOP</button>
+      <div class="sliders">
+        <div class="spd-row">
+          <div class="spd-hdr">MIN SPEED <span id="minOut">100</span></div>
+          <input type="range" id="minPWM" min="0" max="200" value="100">
+        </div>
+        <div class="spd-row">
+          <div class="spd-hdr">MAX SPEED <span id="maxOut">200</span></div>
+          <input type="range" id="maxPWM" min="100" max="255" value="200">
+        </div>
+      </div>
+    </div>
+
+    <div class="joy-inline">
+      <span class="joy-lbl">JOYSTICK</span>
+      <div id="zone_joy"></div>
+      <div class="joy-vals">L:&nbsp;<span id="lM">0</span>&nbsp;&nbsp;R:&nbsp;<span id="rM">0</span></div>
+    </div>
+  </div>
+
+</div><!-- app -->
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// All code runs after defer scripts (Leaflet + nipplejs) are ready.
+// "defer" guarantees: DOM parsed + scripts executed before this inline script? 
+// NO — inline scripts run immediately. So we wait for DOMContentLoaded which 
+// fires AFTER all defer scripts have executed. This is the correct reliable order.
+// ─────────────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+
+  const $ = id => document.getElementById(id);
+
+  // ── Helpers ──────────────────────────────────────────
+  function motors(x, y) {
+    return {
+      l: Math.max(-1, Math.min(1, y + x)).toFixed(2),
+      r: Math.max(-1, Math.min(1, y - x)).toFixed(2)
+    };
+  }
+  function trackSlider(el) {
+    const p = (el.value - el.min) / (el.max - el.min) * 100;
+    el.style.background = `linear-gradient(to right,#3b82f6 ${p}%,#2a2d38 ${p}%)`;
+  }
+
+  // ── Serial ────────────────────────────────────────────
+  let port, serialOk = false;
+
+  $('connectBtn').addEventListener('click', async () => {
+    if (!('serial' in navigator)) { alert('Use Chrome or Edge for Web Serial.'); return; }
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      serialOk = true;
+      $('connectBtn').textContent = 'CONNECTED';
+      $('connectBtn').classList.add('connected');
+      readSerial();
+    } catch(e) { console.warn(e); }
+  });
+
+  async function readSerial() {
+    const reader = port.readable.getReader();
+    let buf = '';
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += new TextDecoder().decode(value);
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (line.startsWith('DIST:')) $('dist').textContent = line.slice(5).trim();
+          if (line.startsWith('GPS:')) {
+            const p = line.slice(4).split(',');
+            if (p.length === 2) {
+              const lat = parseFloat(p[0]), lon = parseFloat(p[1]);
+              if (!isNaN(lat) && !isNaN(lon)) updateGPS(lat, lon);
+            }
+          }
+        }
+      }
+    } catch(e) { console.warn(e); } finally { reader.releaseLock(); }
+  }
+
+  async function sendCmd(x, y) {
+    if (!serialOk || !port?.writable) return;
+    const w = port.writable.getWriter();
+    await w.write(new TextEncoder().encode(`${x},${y},${$('minPWM').value},${$('maxPWM').value}\n`));
+    w.releaseLock();
+  }
+
+  // ── Sliders ───────────────────────────────────────────
+  [$('minPWM'), $('maxPWM')].forEach(el => {
+    el.addEventListener('input', () => {
+      $(el.id === 'minPWM' ? 'minOut' : 'maxOut').textContent = el.value;
+      trackSlider(el);
+    });
+    trackSlider(el);
+  });
+
+  $('estopBtn').addEventListener('click', () => sendCmd('0.00', '0.00'));
+
+  // ── Camera / Detection ────────────────────────────────
+  let statsTimer = null, base = '';
+
+  $('streamGoBtn').addEventListener('click', () => {
+    const raw = $('backendUrl').value.trim();
+    if (!raw) return;
+    base = raw.startsWith('http') ? raw.replace(/\/$/, '') : 'http://' + raw;
+
+    const img = $('mjpegStream');
+    img.src = base + '/video_feed';
+    $('camView').classList.add('active');
+
+    $('statusBadge').className   = 'badge badge-on';
+    $('statusBadge').textContent = 'ONLINE';
+    $('detectionBadge').className   = 'badge badge-on';
+    $('detectionBadge').textContent = 'DETECTION ON';
+
+    img.onerror = () => { $('statusBadge').className = 'badge badge-off'; $('statusBadge').textContent = 'ERR'; };
+
+    if (statsTimer) clearInterval(statsTimer);
+    pollStats();
+    statsTimer = setInterval(pollStats, 400);
+  });
+
+  async function pollStats() {
+    try {
+      const res  = await fetch(base + '/stats', { signal: AbortSignal.timeout(800) });
+      const data = await res.json();
+      const conf = data.confidence || 0;
+      const logs = data.log || [];
+
+      // Confidence colour
+      const col = conf > 70 ? '#22c55e' : conf > 40 ? '#f59e0b' : '#ef4444';
+      $('confVal').textContent  = conf.toFixed(1) + '%';
+      $('confVal').style.color  = col;
+      $('confFill').style.width      = conf + '%';
+      $('confFill').style.background = col;
+
+      // ── Detection badge colour ──────────────────────────
+      // Use inline style to guarantee no CSS specificity fight
+      const badge = $('detBadge');
+      if (logs.length > 0) {
+        // PERSON detected → RED
+        $('detText').textContent   = 'PERSON';
+        badge.style.background     = 'rgba(239,68,68,.15)';
+        badge.style.border         = '1px solid rgba(239,68,68,.5)';
+        badge.style.color          = '#ef4444';
+      } else {
+        // NO PERSON → GREEN
+        $('detText').textContent   = 'NO PERSON';
+        badge.style.background     = 'rgba(34,197,94,.15)';
+        badge.style.border         = '1px solid rgba(34,197,94,.5)';
+        badge.style.color          = '#22c55e';
+      }
+
+    } catch(e) { /* network hiccup — keep last state */ }
+  }
+
+  // ── Fullscreen ────────────────────────────────────────
+  $('fullscreenBtn').addEventListener('click', () => {
+    const on = $('cameraPanel').classList.toggle('fullscreen');
+    document.body.style.overflow = on ? 'hidden' : '';
+  });
+
+  // ── GPS Map ───────────────────────────────────────────
+  // Leaflet is available here because defer scripts finish before DOMContentLoaded
+  const gmap = L.map('map', { zoomControl: true, attributionControl: false })
+                 .setView([20, 0], 2);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(gmap);
+
+  const robotIcon = L.divIcon({ className:'', html:'<div class="robot-dot"></div>', iconSize:[14,14], iconAnchor:[7,7] });
+  let marker=null, trail=null, trailCoords=[], pts=0, trailOn=true;
+
+  $('trailBtn').addEventListener('click', () => {
+    trailOn = !trailOn;
+    $('trailBtn').textContent = trailOn ? 'TRAIL ON' : 'TRAIL OFF';
+    $('trailBtn').classList.toggle('on', trailOn);
+    if (!trailOn && trail) { gmap.removeLayer(trail); trail = null; }
+    if (trailOn && trailCoords.length > 1) drawTrail();
+  });
+
+  function drawTrail() {
+    if (trail) gmap.removeLayer(trail);
+    trail = L.polyline(trailCoords, { color:'#3b82f6', weight:2, opacity:.7, dashArray:'4,4' }).addTo(gmap);
+  }
+
+  function updateGPS(lat, lon) {
+    pts++; trailCoords.push([lat, lon]);
+    if (!marker) { marker = L.marker([lat,lon],{icon:robotIcon}).addTo(gmap); gmap.setView([lat,lon],17); }
+    else { marker.setLatLng([lat,lon]); gmap.panTo([lat,lon]); }
+    if (trailOn && trailCoords.length > 1) drawTrail();
+    $('gpsDot').classList.add('on');
+    $('gpsCoords').innerHTML = `<span>${lat.toFixed(5)}</span>, <span>${lon.toFixed(5)}</span>`;
+    $('mapInfo').textContent = 'FIX · ' + pts + ' pts';
+  }
+
+  // Force Leaflet to recalculate its container size after layout settles
+  setTimeout(() => gmap.invalidateSize(), 300);
+
+  // ── Joystick ──────────────────────────────────────────
+  // nipplejs is available here (defer + DOMContentLoaded)
+  let joyMain = null, joySide = null;
+
+  function makeJoy(zoneId, lId, rId) {
+    const el = $(zoneId);
+    if (!el) return null;
+
+    // Destroy any existing instance first
+    // (nipplejs attaches to the DOM element, so recreating is safe)
+    const nip = nipplejs.create({
+      zone:        el,
+      mode:        'static',
+      position:    { left: '50%', top: '50%' },
+      color:       '#3b82f6',
+      size:        120,          // fixed pixel size — no measurement needed
+      restOpacity: 1
+    });
+
+    nip.on('move', function(evt, data) {
+      const m = motors(data.vector.x, data.vector.y);
+      $(lId).textContent = m.l;
+      $(rId).textContent = m.r;
+      sendCmd(data.vector.x.toFixed(2), data.vector.y.toFixed(2));
+    });
+    nip.on('end', function() {
+      $(lId).textContent = '0';
+      $(rId).textContent = '0';
+      sendCmd('0.00', '0.00');
+    });
+    return nip;
+  }
+
+  function initJoys() {
+    if (joyMain) { try { joyMain.destroy(); } catch(e){} joyMain = null; }
+    if (joySide) { try { joySide.destroy(); } catch(e){} joySide = null; }
+    if (window.innerWidth >= 1024) {
+      joySide = makeJoy('zone_joy_side', 'lS', 'rS');
+    } else {
+      joyMain = makeJoy('zone_joy', 'lM', 'rM');
+    }
+  }
+
+  // Prevent scroll on touch
+  ['zone_joy', 'zone_joy_side'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  });
+
+  // Reinit on resize
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      initJoys();
+      gmap.invalidateSize();
+    }, 300);
+  });
+
+  // ── Boot joystick ─────────────────────────────────────
+  // nipplejs works fine synchronously here since DOMContentLoaded
+  // guarantees the elements exist and have their CSS-defined px sizes
+  initJoys();
+
+}); // end DOMContentLoaded
+</script>
+</body>
+</html>

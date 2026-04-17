@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>N-RESCUE Vision</title>
+<style>
+body {
+    background: black;
+    color: white;
+    text-align: center;
+    font-family: Arial;
+}
+#video {
+    width: 640px;
+    border: 3px solid lime;
+}
+#confidence {
+    font-size: 22px;
+    color: yellow;
+}
+</style>
+</head>
+<body>
+
+<h2>N-RESCUE Vision Dashboard</h2>
+
+<img id="video" />
+
+<p id="confidence">Confidence: 0</p>
+
+<script>
+let ws = new WebSocket("ws://localhost:8000/ws");
+
+ws.onmessage = function(event) {
+    let data = JSON.parse(event.data);
+
+    document.getElementById("video").src =
+        "data:image/jpeg;base64," + data.image;
+
+    document.getElementById("confidence").innerText =
+        "Confidence: " + data.confidence.toFixed(2);
+};
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NRESCUE · Mission Control</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:    #0e0f11;
+      --sur:   #161820;
+      --sur2:  #1d1f25;
+      --bdr:   #2a2d38;
+      --blue:  #3b82f6;
+      --red:   #ef4444;
+      --green: #22c55e;
+      --text:  #e2e8f0;
+      --muted: #64748b;
+      --mono:  'Share Tech Mono', monospace;
+      --ui:    'Exo 2', sans-serif;
+      --gap:   10px;
+      --pad:   12px;
+      --r:     8px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--ui);
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-thumb { background: var(--bdr); border-radius: 2px; }
+
+    .app {
+      width: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+      padding-bottom: 24px;
+    }
+
+    /* HEADER */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--bdr);
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 200;
+    }
+    .h-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      flex-shrink: 0;
+      animation: blink 2s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .h-title {
+      font-family: var(--mono);
+      font-size: clamp(.85rem, 2.5vw, 1.1rem);
+      letter-spacing: .12em;
+    }
+    .h-title small {
+      color: var(--muted);
+      font-size: .7em;
+      letter-spacing: .18em;
+      margin-left: 6px;
+    }
+    .h-connect {
+      margin-left: auto;
+      background: transparent;
+      border: 1px solid var(--bdr);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: clamp(.58rem, 1.4vw, .68rem);
+      padding: 5px 12px;
+      border-radius: var(--r);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color .2s, color .2s;
+    }
+    .h-connect:hover     { border-color: var(--blue);  color: var(--blue);  }
+    .h-connect.connected { border-color: var(--green); color: var(--green); }
+
+    /* PANEL BASE */
+    .panel {
+      background: var(--sur);
+      border: 1px solid var(--bdr);
+      border-radius: var(--r);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--bdr);
+      flex-shrink: 0;
+    }
+    .pfoot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-top: 1px solid var(--bdr);
+      flex-shrink: 0;
+    }
+
+    /* BADGES */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: clamp(.56rem, 1.2vw, .66rem);
+      letter-spacing: .08em;
+      white-space: nowrap;
+    }
+    .badge::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; }
+    .b-off  { background:rgba(239,68,68,.12);  color:var(--red);   border:1px solid rgba(239,68,68,.25); }
+    .b-on   { background:rgba(34,197,94,.12);  color:var(--green); border:1px solid rgba(34,197,94,.25); }
+    .b-mute { color:var(--muted); border:1px solid var(--bdr); }
+
+    /* TOP GRID */
+    .top-grid {
+      display: grid;
+      gap: var(--gap);
+      padding: 0 var(--pad);
+      grid-template-columns: 1fr;
+      grid-template-areas: "cam" "gps";
+    }
+    @media (min-width: 600px) {
+      .top-grid {
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas: "cam gps";
+      }
+    }
+    @media (min-width: 1024px) {
+      .top-grid {
+        grid-template-columns: 1.4fr 1fr 210px;
+        grid-template-areas: "cam gps joy";
+        align-items: stretch;
+      }
+    }
+
+    /* CAMERA PANEL */
+    .cam-panel { grid-area: cam; }
+
+    .stream-row { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+    .stream-input {
+      background: var(--sur2);
+      border: 1px solid var(--bdr);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: clamp(.56rem, 1.2vw, .64rem);
+      padding: 4px 8px;
+      border-radius: 4px;
+      width: clamp(80px, 16vw, 155px);
+      outline: none;
+      transition: border-color .2s;
+    }
+    .stream-input::placeholder { color: var(--muted); }
+    .stream-input:focus { border-color: var(--blue); }
+
+    .go-btn {
+      background: var(--blue);
+      border: none; color: #fff;
+      font-family: var(--mono);
+      font-size: .62rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    .go-btn:hover { opacity: .85; }
+
+    .cam-view {
+      position: relative;
+      flex: 1;
+      min-height: 150px;
+      background: #0a0b0d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .cam-view::before, .cam-view::after {
+      content: '';
+      position: absolute;
+      width: 13px; height: 13px;
+      border-color: var(--blue);
+      border-style: solid;
+      opacity: .45;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .cam-view::before { top:7px; right:7px; border-width:1px 1px 0 0; }
+    .cam-view::after  { bottom:7px; left:7px; border-width:0 0 1px 1px; }
+
+    .cam-view img, .cam-view iframe {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      border: none;
+      display: none;
+    }
+    .cam-view.streaming .cam-offline { display: none; }
+    .cam-view.streaming img,
+    .cam-view.streaming iframe { display: block; }
+
+    .cam-offline {
+      display: flex; flex-direction: column;
+      align-items: center; gap: 8px;
+      color: var(--muted);
+    }
+    .cam-ico {
+      width: 44px; height: 44px;
+      border: 2px solid var(--bdr);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .cam-ico::before { content:''; width:20px; height:14px; border:2px solid var(--muted); border-radius:3px; }
+    .cam-ico::after  { content:''; position:absolute; top:9px; width:7px; height:7px; border-radius:50%; border:2px solid var(--muted); }
+    .cam-offline p     { font-size: .77rem; }
+    .cam-offline small { font-family: var(--mono); font-size: .6rem; color: #3a3f50; }
+
+    /* YOLO Confidence Overlay */
+    .conf-overlay {
+      position: absolute;
+      top: 10px; left: 10px;
+      z-index: 5;
+      background: rgba(14, 15, 17, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 7px 11px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      backdrop-filter: blur(10px);
+      pointer-events: none;
+      min-width: 110px;
+    }
+    .cam-view.streaming .conf-overlay { display: flex; }
+
+    .conf-lbl { font-family: var(--mono); font-size: .54rem; color: rgba(255,255,255,.38); letter-spacing: .12em; text-transform: uppercase; }
+    .conf-val { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; line-height: 1; color: var(--green); transition: color .4s; }
+    .conf-bar-bg { width: 100%; height: 3px; background: rgba(255,255,255,.10); border-radius: 2px; overflow: hidden; margin-top: 3px; }
+    .conf-bar-fill { height: 100%; width: 0%; border-radius: 2px; background: var(--green); transition: width .4s, background .4s; }
+
+    /* YOLO Detection Badge */
+    .det-badge {
+      position: absolute; top: 10px; right: 10px; z-index: 5;
+      border-radius: 6px; padding: 5px 11px;
+      font-family: var(--mono); font-size: .64rem; font-weight: 700; letter-spacing: .10em;
+      backdrop-filter: blur(10px); display: none; align-items: center; gap: 7px; pointer-events: none;
+      background: rgba(34,197,94,.15); border: 1px solid rgba(34,197,94,.50); color: #22c55e;
+      transition: background .25s, border-color .25s, color .25s;
+    }
+    .cam-view.streaming .det-badge { display: flex; }
+    .det-badge.detected { background: rgba(239,68,68,.20)!important; border-color: rgba(239,68,68,.70)!important; color: #ef4444!important; }
+    .det-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; animation: blink 1s infinite; }
+
+    /* Backend URL row */
+    .backend-row { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+    .backend-input {
+      background: var(--sur2); border: 1px solid var(--bdr); color: var(--text);
+      font-family: var(--mono); font-size: clamp(.54rem, 1.1vw, .62rem);
+      padding: 3px 7px; border-radius: 4px; width: clamp(110px, 18vw, 175px);
+      outline: none; transition: border-color .2s;
+    }
+    .backend-input::placeholder { color: var(--muted); }
+    .backend-input:focus { border-color: var(--blue); }
+    .backend-btn {
+      background: var(--blue); border: none; color: #fff;
+      font-family: var(--mono); font-size: .6rem; padding: 3px 9px;
+      border-radius: 4px; cursor: pointer; transition: opacity .2s; white-space: nowrap;
+    }
+    .backend-btn:hover { opacity: .85; }
+
+    .fs-btn {
+      margin-left: auto; background: none; border: 1px solid var(--bdr); color: var(--muted);
+      width: 26px; height: 26px; border-radius: 4px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; font-size: .7rem; transition: all .2s;
+    }
+    .fs-btn:hover { border-color: var(--blue); color: var(--blue); }
+
+    .cam-panel.fullscreen {
+      position: fixed; inset: 0; margin: 0; border-radius: 0; z-index: 300; display: flex; flex-direction: column;
+    }
+    .cam-panel.fullscreen .cam-view { flex: 1; }
+
+    /* GPS MAP PANEL */
+    .gps-panel { grid-area: gps; }
+    .gps-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background .3s, box-shadow .3s; }
+    .gps-dot.on { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 1.5s infinite; }
+    .gps-title { font-family: var(--mono); font-size: clamp(.58rem, 1.3vw, .68rem); letter-spacing: .14em; color: var(--muted); }
+    .gps-coords { margin-left: auto; font-family: var(--mono); font-size: clamp(.53rem, 1.1vw, .6rem); color: var(--muted); }
+    .gps-coords span { color: var(--green); }
+    .gps-wait { color: #3a3f50; }
+
+    .map-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 160px; }
+    #map { width: 100%; flex: 1; min-height: 160px; }
+
+    .leaflet-tile { filter: brightness(.7) saturate(.6) hue-rotate(180deg) invert(1); }
+    .leaflet-container { background: #0a0b0d; }
+
+    .map-mode-badge {
+      position: absolute; top: 8px; left: 8px; z-index: 500;
+      font-family: var(--mono); font-size: .58rem; letter-spacing: .06em;
+      padding: 2px 6px; border-radius: 3px;
+      background: rgba(14,15,17,.85); border: 1px solid var(--bdr); color: var(--muted); pointer-events: none;
+    }
+    .map-mode-badge.offline { color: var(--green); border-color: rgba(34,197,94,.35); }
+
+    .cache-prog { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: var(--bdr); overflow: hidden; z-index: 500; }
+    .cache-prog-bar { height: 100%; width: 0%; background: var(--blue); transition: width .3s; border-radius: 0 2px 2px 0; }
+
+    .map-info { font-family: var(--mono); font-size: .6rem; color: var(--muted); }
+    .trail-btn, .cache-btn {
+      background: none; border: 1px solid var(--bdr); color: var(--muted);
+      font-family: var(--mono); font-size: .6rem; padding: 3px 8px; border-radius: 4px;
+      cursor: pointer; transition: all .2s; letter-spacing: .06em; white-space: nowrap;
+    }
+    .trail-btn:hover, .trail-btn.on { border-color: var(--blue); color: var(--blue); background: rgba(59,130,246,.1); }
+    .cache-btn:hover { border-color: var(--green); color: var(--green); }
+    .cache-btn.caching { border-color: var(--blue); color: var(--blue); background: rgba(59,130,246,.1); animation: blink .8s infinite; }
+    .cache-btn.done { border-color: var(--green); color: var(--green); background: rgba(34,197,94,.08); }
+
+    .hotspot-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(59,130,246,.6); border: 1.5px solid rgba(59,130,246,.9); box-shadow: 0 0 5px rgba(59,130,246,.5); cursor: pointer; transition: transform .15s; }
+    .hotspot-dot:hover { transform: scale(1.7); }
+
+    .leaflet-popup-content-wrapper { background: var(--sur)!important; color: var(--text)!important; border: 1px solid var(--bdr)!important; border-radius: 6px!important; box-shadow: 0 4px 16px rgba(0,0,0,.5)!important; font-family: var(--mono)!important; font-size: .65rem!important; }
+    .leaflet-popup-tip { background: var(--sur)!important; }
+    .leaflet-popup-close-button { color: var(--muted)!important; }
+    .leaflet-popup-content { margin: 8px 12px!important; line-height: 1.7!important; }
+    .pop-coord { color: var(--green); }
+    .pop-time { color: var(--muted); font-size: .6rem; }
+    .robot-dot { width: 14px; height: 14px; background: var(--blue); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 8px rgba(59,130,246,.8); }
+
+    /* JOYSTICK PANEL */
+    .joy-panel { grid-area: joy; display: none; }
+    @media (min-width: 1024px) { .joy-panel { display: flex; } }
+    .joy-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; }
+    #zone_joy_side { width: 100%; aspect-ratio: 1/1; max-width: 160px; background: var(--sur2); border-radius: 50%; border: 1px solid var(--bdr); position: relative; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .joy-lbl { font-family: var(--mono); font-size: .62rem; color: var(--muted); letter-spacing: .1em; }
+    .joy-vals { font-family: var(--mono); font-size: .65rem; color: var(--muted); display: flex; gap: 14px; }
+    .joy-vals span { color: var(--text); }
+
+    /* ══════════════════════════════════════════════════
+       PROXIMITY SENSOR — REDESIGNED
+    ══════════════════════════════════════════════════ */
+    .sensor-row {
+      display: flex;
+      gap: var(--gap);
+      margin: 0 var(--pad);
+    }
+    .sensor-row-left  { flex: 3; min-width: 0; margin: 0; }
+    .sensor-row-right { flex: 1.2; min-width: 0; margin: 0; }
+
+    /* compact presence inside the right tile */
+    .sensor-row-right .presence-body  { padding: 8px 10px; gap: 12px; justify-content: center; }
+    .sensor-row-right .figure-wrap    { width: 48px; height: 144px; }
+    .sensor-row-right .presence-score-big  { font-size: 1.4rem; }
+    .sensor-row-right .presence-level-lbl  { font-size: .5rem; }
+    .sensor-row-right .presence-score-unit { font-size: .46rem; }
+
+    /* ─── PROXIMITY SENSOR BODY ─── */
+    .dist-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Top stats row: readout + threshold side by side */
+    .dist-stats-row {
+      display: flex;
+      align-items: stretch;
+      border-bottom: 1px solid var(--bdr);
+    }
+
+    /* Left: big distance readout */
+    .dist-readout {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-right: 1px solid var(--bdr);
+    }
+
+    /* Gauge arc */
+    .dist-gauge-wrap {
+      position: relative;
+      width: 58px;
+      height: 58px;
+      flex-shrink: 0;
+    }
+    .dist-gauge-wrap svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-130deg);
+    }
+    .dist-gauge-bg {
+      fill: none;
+      stroke: var(--bdr);
+      stroke-width: 5;
+      stroke-linecap: round;
+    }
+    .dist-gauge-fill {
+      fill: none;
+      stroke: var(--blue);
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-dasharray: 188;
+      stroke-dashoffset: 188;
+      transition: stroke-dashoffset .35s ease, stroke .35s;
+    }
+    .dist-gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0;
+    }
+    .dist-gauge-num {
+      font-family: var(--mono);
+      font-size: .72rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text);
+      letter-spacing: -.02em;
+    }
+    .dist-gauge-unit {
+      font-family: var(--mono);
+      font-size: .42rem;
+      color: var(--muted);
+      letter-spacing: .1em;
+    }
+
+    /* Text stack right of gauge */
+    .dist-readout-info {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+      min-width: 0;
+    }
+    .dist-big-val {
+      font-family: var(--mono);
+      font-size: clamp(1.5rem, 3.5vw, 2rem);
+      line-height: 1;
+      letter-spacing: -.03em;
+      color: var(--text);
+      transition: color .3s;
+    }
+    .dist-big-unit {
+      font-family: var(--mono);
+      font-size: .55rem;
+      color: var(--muted);
+      letter-spacing: .12em;
+      margin-top: 2px;
+    }
+    .dist-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-family: var(--mono);
+      font-size: .55rem;
+      letter-spacing: .08em;
+      font-weight: 600;
+      width: fit-content;
+      background: rgba(34,197,94,.1);
+      color: var(--green);
+      border: 1px solid rgba(34,197,94,.3);
+      transition: background .25s, color .25s, border-color .25s;
+    }
+    .dist-status-pill::before {
+      content: '';
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: blink 1.5s infinite;
+    }
+    .dist-status-pill.warn {
+      background: rgba(239,68,68,.12);
+      color: var(--red);
+      border-color: rgba(239,68,68,.35);
+    }
+
+    /* Right: threshold control */
+    .dist-threshold-block {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      min-width: 120px;
+      flex-shrink: 0;
+    }
+    .dist-thresh-label {
+      font-family: var(--mono);
+      font-size: .54rem;
+      color: var(--muted);
+      letter-spacing: .12em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dist-thresh-label span {
+      color: var(--red);
+      font-size: .62rem;
+    }
+    .thresh-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px;
+      border-radius: 2px;
+      background: var(--bdr);
+      outline: none; cursor: pointer;
+    }
+    .thresh-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      background: var(--red);
+      border: 2px solid var(--bg);
+      box-shadow: 0 0 0 1px var(--red);
+      cursor: pointer;
+    }
+    .thresh-slider::-moz-range-thumb {
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      background: var(--red);
+      border: 2px solid var(--bg);
+      cursor: pointer;
+    }
+    .thresh-range-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: .46rem;
+      color: #3a3f50;
+      letter-spacing: .06em;
+    }
+
+    /* Bottom: waveform graph */
+    .dist-graph-section {
+      flex: 1;
+      position: relative;
+      min-height: 80px;
+    }
+    #distCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .dist-graph-label {
+      position: absolute;
+      top: 6px; left: 10px;
+      font-family: var(--mono); font-size: .52rem;
+      color: var(--muted); letter-spacing: .1em; opacity: .5;
+      pointer-events: none;
+    }
+    .dist-graph-scale {
+      position: absolute;
+      right: 8px; top: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: calc(100% - 12px);
+      pointer-events: none;
+    }
+    .dist-scale-tick {
+      font-family: var(--mono);
+      font-size: .44rem;
+      color: #2a2d38;
+      letter-spacing: .04em;
+      text-align: right;
+    }
+
+    /* HUMAN PRESENCE PANEL (existing, unchanged) */
+    .presence-body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 8px 12px 8px;
+    }
+    .presence-figure-col { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; }
+    .figure-wrap { position: relative; width: 52px; height: 156px; }
+    .figure-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .presence-level-lbl { font-family: var(--mono); font-size: .52rem; letter-spacing: .06em; color: var(--muted); text-align: center; line-height: 1.4; transition: color .4s; }
+    .presence-score-col { display: flex; flex-direction: column; align-items: center; gap: 2px; flex-shrink: 0; }
+    .presence-score-big { font-family: var(--mono); font-size: 1.5rem; line-height: 1; color: var(--text); letter-spacing: -.03em; transition: color .4s; }
+    .presence-score-unit { font-family: var(--mono); font-size: .48rem; color: var(--muted); letter-spacing: .1em; }
+    .presence-score-sub { font-family: var(--mono); font-size: .44rem; color: #3a3f50; letter-spacing: .08em; }
+
+    /* CONTROL DECK */
+    .deck {
+      background: var(--sur); border: 1px solid var(--bdr); border-radius: var(--r);
+      padding: var(--pad); margin: 0 var(--pad);
+    }
+    .deck-title { font-family: var(--mono); font-size: .63rem; letter-spacing: .18em; color: var(--muted); margin-bottom: 12px; }
+    .ctrl-strip { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .auto-tog { display: flex; align-items: center; gap: 8px; background: var(--sur2); border: 1px solid var(--bdr); border-radius: 6px; padding: 7px 10px; flex-shrink: 0; }
+    .auto-lbl { font-family: var(--mono); font-size: clamp(.58rem, 1.3vw, .68rem); line-height: 1.3; white-space: nowrap; }
+    .sw { position: relative; width: 40px; height: 20px; flex-shrink: 0; }
+    .sw input { opacity: 0; width: 0; height: 0; }
+    .sw-track { position: absolute; inset: 0; background: var(--bdr); border-radius: 10px; cursor: pointer; transition: background .25s; }
+    .sw-track::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: var(--muted); border-radius: 50%; transition: transform .25s, background .25s; }
+    .sw input:checked + .sw-track { background: rgba(59,130,246,.3); border: 1px solid var(--blue); }
+    .sw input:checked + .sw-track::before { transform: translateX(20px); background: var(--blue); }
+    .estop { background: var(--red); border: none; color: #fff; font-family: var(--mono); font-size: clamp(.62rem, 1.5vw, .74rem); font-weight: 700; letter-spacing: .08em; padding: 9px 14px; border-radius: 6px; cursor: pointer; flex-shrink: 0; white-space: nowrap; transition: opacity .15s, transform .1s; }
+    .estop:hover { opacity: .9; }
+    .estop:active { transform: scale(.97); }
+    .sliders { display: flex; gap: 12px; flex: 1; min-width: 160px; }
+    .spd-row { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .spd-hdr { display: flex; justify-content: space-between; font-family: var(--mono); font-size: clamp(.53rem, 1.1vw, .62rem); color: var(--muted); letter-spacing: .05em; }
+    .spd-hdr span { color: var(--text); }
+    input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 3px; border-radius: 2px; background: var(--bdr); outline: none; cursor: pointer; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--blue); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--blue); cursor: pointer; transition: box-shadow .2s; }
+    input[type=range]::-webkit-slider-thumb:hover { box-shadow: 0 0 0 3px rgba(59,130,246,.3); }
+    input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--blue); border: 2px solid var(--bg); cursor: pointer; }
+    .joy-inline { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    @media (min-width: 1024px) { .joy-inline { display: none; } }
+    .joy-locked { position: relative; pointer-events: none; user-select: none; -webkit-user-select: none; opacity: 0.35; filter: grayscale(0.4); transition: opacity .3s, filter .3s; }
+    .joy-locked::after { content: 'AUTO'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: .65rem; letter-spacing: .18em; color: var(--blue); opacity: 0.7; z-index: 10; pointer-events: none; }
+    #zone_joy { width: clamp(160px, 40vw, 240px); height: clamp(160px, 40vw, 240px); background: var(--sur2); border-radius: 50%; border: 1px solid var(--bdr); position: relative; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+    /* RESPONSIVE */
+    @media (min-width: 600px) { #map, .cam-view { min-height: 200px; } }
+    @media (min-width: 1024px) { #map, .cam-view { min-height: 260px; } :root { --gap: 14px; --pad: 16px; } }
+    @media (min-width: 1280px) { #map, .cam-view { min-height: 300px; } }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="h-dot"></div>
+    <div class="h-title">NRESCUE <small>MISSION CONTROL</small></div>
+    <button class="h-connect" id="connectBtn">CONNECT TO HUB</button>
+  </header>
+
+  <!-- TOP GRID -->
+  <div class="top-grid">
+
+    <!-- Camera Panel -->
+    <div class="panel cam-panel" id="cameraPanel">
+      <div class="pbar">
+        <span class="badge b-off" id="statusBadge">OFFLINE</span>
+        <span class="badge b-mute" id="detectionBadge">DETECTION OFF</span>
+        <div class="backend-row">
+          <input class="backend-input" id="backendUrl" type="text" placeholder="192.168.x.x:5000" value="localhost:5000">
+          <button class="backend-btn" id="backendConnectBtn">CONNECT</button>
+        </div>
+      </div>
+
+      <div class="cam-view" id="cameraViewport">
+        <div class="conf-overlay" id="confOverlay">
+          <span class="conf-lbl">CONFIDENCE</span>
+          <span class="conf-val" id="confVal">0.0%</span>
+          <div class="conf-bar-bg"><div class="conf-bar-fill" id="confFill"></div></div>
+        </div>
+        <div class="det-badge" id="detBadge">
+          <span class="det-dot"></span>
+          <span id="detText">NO PERSON</span>
+        </div>
+        <img id="mjpegStream" alt="stream" crossorigin="anonymous">
+        <iframe id="iframeStream" allowfullscreen></iframe>
+        <div class="cam-offline">
+          <div class="cam-ico"></div>
+          <p>Camera Offline</p>
+          <small>Enter stream URL and press GO</small>
+        </div>
+      </div>
+      <div class="pfoot">
+        <span style="font-family:var(--mono);font-size:.62rem;color:var(--muted)">CAMERA FEED</span>
+        <button class="fs-btn" id="fullscreenBtn" title="Fullscreen">⛶</button>
+      </div>
+    </div>
+
+    <!-- GPS Map Panel -->
+    <div class="panel gps-panel">
+      <div class="pbar">
+        <div class="gps-dot" id="gpsDot"></div>
+        <span class="gps-title">GPS TRACKER</span>
+        <div class="gps-coords" id="gpsCoords"><span class="gps-wait">Waiting for signal…</span></div>
+      </div>
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-mode-badge" id="mapModeBadge">ONLINE</div>
+        <div class="cache-prog"><div class="cache-prog-bar" id="cacheBar"></div></div>
+      </div>
+      <div class="pfoot">
+        <span class="map-info" id="mapInfo">No fix</span>
+        <button class="trail-btn on" id="trailBtn">TRAIL</button>
+        <button class="cache-btn" id="cacheBtn">⬇ CACHE AREA</button>
+      </div>
+    </div>
+
+    <!-- Joystick Sidebar (desktop only) -->
+    <div class="panel joy-panel" id="joySidePanel">
+      <div class="pbar"><span class="joy-lbl">JOYSTICK</span></div>
+      <div class="joy-wrap">
+        <div id="zone_joy_side"></div>
+        <div class="joy-vals">L: <span id="lS">0</span>&nbsp;&nbsp;R: <span id="rS">0</span></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SENSOR + PRESENCE ROW -->
+  <div class="sensor-row">
+
+    <!-- LEFT: PROXIMITY SENSOR — REDESIGNED -->
+    <div class="panel sensor-row-left">
+      <div class="pbar">
+        <span class="gps-title" style="letter-spacing:.14em">RADAR</span>
+        <span class="badge b-mute" id="proxBadge" style="margin-left:auto">HMMD mmWave SENSOR</span>
+      </div>
+
+      <div class="dist-body">
+
+        <!-- Top: Gauge + Readout + Threshold -->
+        <div class="dist-stats-row">
+
+          <!-- Gauge + big number -->
+          <div class="dist-readout">
+            <!-- Arc gauge -->
+            <div class="dist-gauge-wrap">
+              <svg viewBox="0 0 58 58">
+                <circle class="dist-gauge-bg" cx="29" cy="29" r="23"
+                  stroke-dasharray="188" stroke-dashoffset="44"/>
+                <circle class="dist-gauge-fill" id="gaugeArc" cx="29" cy="29" r="23"
+                  stroke-dasharray="188" stroke-dashoffset="188"/>
+              </svg>
+              <div class="dist-gauge-center">
+                <div class="dist-gauge-num" id="gaugeNum">--</div>
+                <div class="dist-gauge-unit">CM</div>
+              </div>
+            </div>
+
+            <!-- Text info -->
+            <div class="dist-readout-info">
+              <div class="dist-big-val" id="distBig">--</div>
+              <div class="dist-big-unit">CENTIMETERS</div>
+              <div class="dist-status-pill" id="distBadge">CLEAR</div>
+            </div>
+          </div>
+
+          <!-- Threshold control -->
+          <div class="dist-threshold-block">
+            <div class="dist-thresh-label">
+              THRESHOLD
+              <span id="threshDisplay">75</span>cm
+            </div>
+            <input class="thresh-slider" type="range" id="threshSlider" min="5" max="300" value="75">
+            <div class="thresh-range-labels">
+              <span>5</span>
+              <span>200</span>
+              <span>300</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Bottom: waveform -->
+        <div class="dist-graph-section">
+          <canvas id="distCanvas"></canvas>
+          <span class="dist-graph-label">DISTANCE WAVEFORM</span>
+          <div class="dist-graph-scale" id="distScale">
+            <span class="dist-scale-tick">300</span>
+            <span class="dist-scale-tick">300</span>
+            <span class="dist-scale-tick">200</span>
+            <span class="dist-scale-tick">100</span>
+            <span class="dist-scale-tick">0</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- RIGHT: HUMAN PRESENCE (unchanged) -->
+    <div class="panel sensor-row-right">
+      <div class="pbar">
+        <span class="gps-title" style="letter-spacing:.14em">HUMAN PRESENCE</span>
+        <span class="badge b-mute" id="presenceBadge" style="margin-left:auto">NO PRESENCE</span>
+      </div>
+      <div class="presence-body">
+        <div class="presence-figure-col">
+          <div class="figure-wrap">
+            <svg id="svg-outline" viewBox="0 0 100 300" preserveAspectRatio="xMidYMid meet"
+                 style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;">
+              <g fill="none" stroke="#2a2d38" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="50" cy="22" r="20"/>
+                <rect x="2"  y="54" width="18" height="108" rx="9"/>
+                <rect x="80" y="54" width="18" height="108" rx="9"/>
+                <path d="M21,54 C21,54 30,50 50,50 C70,50 79,54 79,54 L79,186 L21,186 Z"/>
+                <rect x="21" y="188" width="27" height="108" rx="6"/>
+                <rect x="52" y="188" width="27" height="108" rx="6"/>
+              </g>
+            </svg>
+            <svg id="svg-fill" viewBox="0 0 100 300" preserveAspectRatio="xMidYMid meet"
+                 style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;">
+              <defs>
+                <clipPath id="fillClip">
+                  <rect id="fillRect" x="-5" y="300" width="110" height="300"/>
+                </clipPath>
+              </defs>
+              <g id="fill-group" fill="#22c55e" stroke="#22c55e" stroke-width="4.5"
+                 stroke-linecap="round" stroke-linejoin="round" clip-path="url(#fillClip)">
+                <circle cx="50" cy="22" r="20"/>
+                <rect x="2"  y="54" width="18" height="108" rx="9"/>
+                <rect x="80" y="54" width="18" height="108" rx="9"/>
+                <path d="M21,54 C21,54 30,50 50,50 C70,50 79,54 79,54 L79,186 L21,186 Z"/>
+                <rect x="21" y="188" width="27" height="108" rx="6"/>
+                <rect x="52" y="188" width="27" height="108" rx="6"/>
+              </g>
+            </svg>
+            <svg id="svg-glow" viewBox="0 0 100 300" preserveAspectRatio="xMidYMid meet"
+                 style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:0;filter:blur(7px);">
+              <g fill="none" stroke="#22c55e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="50" cy="22" r="20"/>
+                <rect x="2"  y="54" width="18" height="108" rx="9"/>
+                <rect x="80" y="54" width="18" height="108" rx="9"/>
+                <path d="M21,54 C21,54 30,50 50,50 C70,50 79,54 79,54 L79,186 L21,186 Z"/>
+                <rect x="21" y="188" width="27" height="108" rx="6"/>
+                <rect x="52" y="188" width="27" height="108" rx="6"/>
+              </g>
+            </svg>
+          </div>
+          <div class="presence-level-lbl" id="presenceFigLbl">NO HUMAN PRESENCE</div>
+          <div id="presenceDemoWrap" style="margin-top:6px;display:flex;flex-direction:column;align-items:center;gap:3px;">
+            <input type="range" id="presenceDemo" min="0" max="100" value="0"
+              style="-webkit-appearance:none;width:80px;height:3px;border-radius:2px;background:#2a2d38;outline:none;cursor:pointer;">
+            <span style="font-family:var(--mono);font-size:.44rem;color:#3a3f50;letter-spacing:.06em;">DEMO SLIDER</span>
+          </div>
+        </div>
+        <div class="presence-score-col">
+          <div class="presence-score-big" id="presenceScoreBig">0.00</div>
+          <div class="presence-score-unit">SCORE</div>
+          <div class="presence-score-sub">FUSED</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CONTROL DECK -->
+  <div class="deck" id="controlDeck">
+    <div class="deck-title">CONTROL DECK</div>
+    <div class="ctrl-strip">
+      <div class="auto-tog">
+        <span class="auto-lbl">AUTONOMOUS<br>MODE</span>
+        <label class="sw">
+          <input type="checkbox" id="autoMode">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+      <button class="estop" id="estopBtn">EMERGENCY STOP</button>
+      <div class="sliders">
+        <div class="spd-row">
+          <div class="spd-hdr">MIN SPEED <span id="minOut">100</span></div>
+          <input type="range" id="minPWM" min="0" max="200" value="100">
+        </div>
+        <div class="spd-row">
+          <div class="spd-hdr">MAX SPEED <span id="maxOut">200</span></div>
+          <input type="range" id="maxPWM" min="100" max="255" value="200">
+        </div>
+      </div>
+    </div>
+    <div class="joy-inline" id="joyInline">
+      <span class="joy-lbl">JOYSTICK</span>
+      <div id="zone_joy"></div>
+      <div class="joy-vals">L: <span id="lM">0</span>&nbsp;&nbsp;R: <span id="rM">0</span></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function motorMix(x, y) {
+  const l = Math.max(-1, Math.min(1, y + x));
+  const r = Math.max(-1, Math.min(1, y - x));
+  return { l: l.toFixed(2), r: r.toFixed(2) };
+}
+
+function setSliderTrack(el) {
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.background = `linear-gradient(to right,#3b82f6 ${p}%,#2a2d38 ${p}%)`;
+}
+
+const isDesktop = () => window.innerWidth >= 1024;
+
+/* ── YOLO BACKEND ── */
+let yoloBase = '', yoloStatsTimer = null;
+
+function startYoloPoll() {
+  if (yoloStatsTimer) clearInterval(yoloStatsTimer);
+  pollYoloStats();
+  yoloStatsTimer = setInterval(pollYoloStats, 400);
+}
+function stopYoloPoll() {
+  if (yoloStatsTimer) { clearInterval(yoloStatsTimer); yoloStatsTimer = null; }
+  setConfidence(0); setDetection(false);
+  $('detectionBadge').className = 'badge b-mute';
+  $('detectionBadge').textContent = 'DETECTION OFF';
+}
+async function pollYoloStats() {
+  try {
+    const res  = await fetch(yoloBase + '/stats', { signal: AbortSignal.timeout(800) });
+    const data = await res.json();
+
+    // YOLO confidence (0-100 from backend)
+    const conf = parseFloat(data.confidence) || 0;
+
+    // Radar distance in cm — requires "radar_distance": round(radar_distance, 1) in Python /stats
+    if (data.radar_distance !== undefined) {
+      pushDistance(Math.round(parseFloat(data.radar_distance)));
+    }
+
+    // Fused presence score (backend computed) or fallback from YOLO conf
+    const fusedScore = (data.fused_score !== undefined)
+      ? parseFloat(data.fused_score)
+      : conf / 100;
+
+    // Presence level label
+    const presenceLabel = data.presence_level || derivePrescenceLabel(fusedScore);
+
+    setConfidence(conf);
+    setDetection(conf > 0);
+    updatePresence(fusedScore, presenceLabel);
+  } catch (e) {
+    // Silently keep last values on transient network hiccup
+  }
+}
+
+function derivePrescenceLabel(score) {
+  // Mirrors Python classify_presence thresholds (W_YOLO=0.6, W_RADAR=0.4, max=300cm)
+  if (score < 0.10) return 'NO HUMAN PRESENCE';
+  if (score < 0.22) return 'LOW HUMAN PRESENCE';
+  if (score < 0.38) return 'MODERATE HUMAN PRESENCE';
+  if (score < 0.58) return 'HIGH HUMAN PRESENCE';
+  return 'VERY HIGH HUMAN PRESENCE';
+}
+
+function setConfidence(conf) {
+  const pct = Math.max(0, Math.min(100, conf));
+  const col = pct > 70 ? '#22c55e' : pct > 40 ? '#f59e0b' : '#ef4444';
+  $('confVal').textContent = pct.toFixed(1) + '%';
+  $('confVal').style.color = col;
+  $('confFill').style.width = pct + '%';
+  $('confFill').style.background = col;
+}
+function setDetection(personDetected) {
+  const badge = $('detBadge');
+  if (personDetected) { $('detText').textContent = 'PERSON'; badge.classList.add('detected'); }
+  else { $('detText').textContent = 'NO PERSON'; badge.classList.remove('detected'); }
+}
+
+/* ── HUMAN PRESENCE ── */
+const PRESENCE_STAGES = [
+  { label: 'NO HUMAN PRESENCE',        color: '#64748b', min: 0.00 },
+  { label: 'LOW HUMAN PRESENCE',       color: '#22c55e', min: 0.10 },
+  { label: 'MODERATE HUMAN PRESENCE',  color: '#f59e0b', min: 0.22 },
+  { label: 'HIGH HUMAN PRESENCE',      color: '#f97316', min: 0.38 },
+  { label: 'VERY HIGH HUMAN PRESENCE', color: '#ef4444', min: 0.58 },
+];
+
+function updatePresence(fusedScore, presenceLabel) {
+  const score = Math.max(0, Math.min(1, fusedScore));
+  let stageIdx = 0;
+  for (let i = PRESENCE_STAGES.length - 1; i >= 0; i--) { if (score >= PRESENCE_STAGES[i].min) { stageIdx = i; break; } }
+  const stage = PRESENCE_STAGES[stageIdx], color = stage.color;
+  const fillRect = document.getElementById('fillRect');
+  if (fillRect) { const svgH = 300, newY = +(svgH * (1 - score)).toFixed(1); fillRect.setAttribute('y', newY); fillRect.setAttribute('height', +(svgH - newY + 10).toFixed(1)); }
+  const fillGroup = document.getElementById('fill-group'), glowSvg = document.getElementById('svg-glow'), outlineG = document.querySelector('#svg-outline g'), glowG = document.querySelector('#svg-glow g');
+  if (fillGroup) { fillGroup.setAttribute('fill', color); fillGroup.setAttribute('stroke', color); }
+  if (glowG) glowG.setAttribute('stroke', color);
+  if (glowSvg) glowSvg.style.opacity = score > 0.12 ? '0.7' : '0';
+  if (outlineG) outlineG.setAttribute('stroke', score > 0.12 ? color + '99' : '#2a2d38');
+  const scoreBig = $('presenceScoreBig');
+  if (scoreBig) { scoreBig.textContent = score.toFixed(2); scoreBig.style.color = color; }
+  const figLbl = $('presenceFigLbl');
+  if (figLbl) { figLbl.textContent = stage.label; figLbl.style.color = color; }
+  const badge = $('presenceBadge');
+  if (badge) {
+    const raw = presenceLabel || stage.label, txt = raw.replace('CONFIRMED — ', '').replace('CONFIRMED - ', '');
+    badge.textContent = txt;
+    if (stageIdx === 0) badge.style.cssText = 'margin-left:auto;color:#64748b;border-color:#2a2d38;background:rgba(100,116,139,.1)';
+    else badge.style.cssText = 'margin-left:auto;color:' + color + ';border-color:' + color + '55;background:' + color + '18';
+  }
+}
+
+(function() {
+  const slider = document.getElementById('presenceDemo');
+  if (!slider) return;
+  slider.addEventListener('input', () => {
+    const score = parseFloat(slider.value) / 100;
+    updatePresence(score, derivePrescenceLabel(score));
+  });
+  updatePresence(0, 'NO HUMAN PRESENCE');
+})();
+
+$('backendConnectBtn').addEventListener('click', () => {
+  const raw = $('backendUrl').value.trim();
+  if (!raw) return;
+  yoloBase = raw.startsWith('http') ? raw.replace(/\/$/, '') : 'http://' + raw;
+  mjpegEl.style.display = 'none'; iframeEl.style.display = 'none';
+  mjpegEl.src = yoloBase + '/video_feed'; mjpegEl.style.display = 'block';
+  viewport.classList.add('streaming');
+  mjpegEl.onerror = () => { mjpegEl.style.display = 'none'; iframeEl.src = yoloBase + '/video_feed'; iframeEl.style.display = 'block'; };
+  $('detectionBadge').className = 'badge b-on'; $('detectionBadge').textContent = 'DETECTION ON';
+  const dw = document.getElementById('presenceDemoWrap'); if (dw) dw.style.display = 'none';
+  startYoloPoll();
+});
+
+/* ── WEBSOCKET ── */
+const HUB_URL = 'ws://localhost:8765';
+let socket = null, connected = false, reconnectTimer = null;
+
+function parseLine(line) {
+  if (!line) return;
+  if (line.startsWith('DIST:')) { const d = parseInt(line.slice(5).trim(), 10); if (!isNaN(d) && d >= 0) pushDistance(d); }
+  if (line.startsWith('GPS:')) { const parts = line.slice(4).split(','); if (parts.length === 2) { const lat = parseFloat(parts[0]), lon = parseFloat(parts[1]); if (!isNaN(lat) && !isNaN(lon)) updateGPS(lat, lon); } }
+}
+
+function setHubUI(state) {
+  const btn = $('connectBtn'), badge = $('statusBadge');
+  if (state === 'connected') { btn.textContent = 'CONNECTED'; btn.classList.add('connected'); badge.className = 'badge b-on'; badge.textContent = 'ONLINE'; }
+  else if (state === 'connecting') { btn.textContent = 'CONNECTING…'; btn.classList.remove('connected'); badge.className = 'badge b-mute'; badge.textContent = 'CONNECTING'; }
+  else { btn.textContent = 'CONNECT TO HUB'; btn.classList.remove('connected'); badge.className = 'badge b-off'; badge.textContent = 'OFFLINE'; }
+}
+
+function connectHub() {
+  if (socket && socket.readyState <= 1) return;
+  clearTimeout(reconnectTimer); setHubUI('connecting');
+  try { socket = new WebSocket(HUB_URL); } catch (e) { setHubUI('disconnected'); return; }
+  socket.onopen = () => { connected = true; distHistory.length = 0; setHubUI('connected'); socket.send(`THRESHOLD:${threshold}`); };
+  socket.onmessage = (event) => { try { const payload = JSON.parse(event.data); parseLine((payload.raw || '').trim()); } catch (e) { parseLine((event.data || '').trim()); } };
+  socket.onerror = (e) => console.warn('WebSocket error:', e);
+  socket.onclose = () => { connected = false; setHubUI('disconnected'); reconnectTimer = setTimeout(connectHub, 3000); };
+}
+
+$('connectBtn').addEventListener('click', () => {
+  clearTimeout(reconnectTimer);
+  if (socket && socket.readyState === WebSocket.OPEN) { socket.close(); connected = false; setHubUI('disconnected'); return; }
+  connectHub();
+});
+
+function sendSerial(x, y) {
+  if (!connected || !socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(`${x},${y},${$('minPWM').value},${$('maxPWM').value}`);
+}
+
+/* ── SPEED SLIDERS ── */
+const minPWM = $('minPWM'), maxPWM = $('maxPWM');
+minPWM.addEventListener('input', () => { $('minOut').textContent = minPWM.value; setSliderTrack(minPWM); });
+maxPWM.addEventListener('input', () => { $('maxOut').textContent = maxPWM.value; setSliderTrack(maxPWM); });
+setSliderTrack(minPWM); setSliderTrack(maxPWM);
+
+/* ── E-STOP ── */
+$('estopBtn').addEventListener('click', () => {
+  sendSerial('0.00', '0.00');
+  const autoCheckbox = $('autoMode');
+  if (autoCheckbox.checked) { autoCheckbox.checked = false; setAutoLock(false); if (connected && socket && socket.readyState === WebSocket.OPEN) socket.send('AUTO:0'); }
+});
+
+/* ── AUTO MODE ── */
+function setAutoLock(isAuto) {
+  const joyInline = $('joyInline'), joySide = $('joySidePanel');
+  [joyInline, joySide].forEach(el => { if (!el) return; el.classList.toggle('joy-locked', isAuto); });
+  if (isAuto) sendSerial('0.00', '0.00');
+}
+$('autoMode').addEventListener('change', (e) => {
+  const isAuto = e.target.checked; setAutoLock(isAuto);
+  if (connected && socket && socket.readyState === WebSocket.OPEN) socket.send(`AUTO:${isAuto ? 1 : 0}`);
+});
+
+/* ── CAMERA ── */
+const viewport = $('cameraViewport'), mjpegEl = $('mjpegStream'), iframeEl = $('iframeStream'), camPanel = $('cameraPanel');
+$('fullscreenBtn').addEventListener('click', () => { const fs = camPanel.classList.toggle('fullscreen'); document.body.style.overflow = fs ? 'hidden' : ''; });
+
+/* ── DISTANCE GRAPH (REDESIGNED) ── */
+const canvas      = $('distCanvas');
+const ctx         = canvas.getContext('2d');
+const MAX_HIST    = 120;
+const DIST_MAX    = 300;  // mmWave sensor max range (cm)
+const distHistory = [];
+let   currentDist = null;
+let   threshold   = 75;  // default: 75 cm (VERY HIGH zone boundary)
+
+/* Update gauge arc */
+function updateGauge(val) {
+  const arc = $('gaugeArc');
+  const gNum = $('gaugeNum');
+  if (!arc || !gNum) return;
+  const FULL_DASH = 188; // circumference portion used (260° arc)
+  const ratio = Math.min(val, DIST_MAX) / DIST_MAX;
+  const offset = FULL_DASH - (FULL_DASH * ratio);
+  const isWarn = val <= threshold;
+  const col = isWarn ? '#ef4444' : (ratio < 0.3 ? '#f59e0b' : '#3b82f6');
+  arc.style.strokeDashoffset = offset;
+  arc.style.stroke = col;
+  gNum.textContent = val < 1000 ? val : '∞';
+}
+
+$('threshSlider').addEventListener('input', () => {
+  threshold = parseInt($('threshSlider').value, 10);
+  $('threshDisplay').textContent = threshold;
+  drawDistGraph();
+  if (connected && socket && socket.readyState === WebSocket.OPEN) socket.send(`THRESHOLD:${threshold}`);
+});
+
+function pushDistance(val) {
+  currentDist = val;
+  distHistory.push(val);
+  if (distHistory.length > MAX_HIST) distHistory.shift();
+
+  // Update big readout
+  $('distBig').textContent = val;
+  updateGauge(val);
+
+  // Update status pill
+  const badge = $('distBadge');
+  const isWarn = val <= threshold;
+  if (isWarn) {
+    badge.textContent = '⚠ WARNING';
+    badge.classList.add('warn');
+    $('distBig').style.color = '#ef4444';
+  } else {
+    badge.textContent = 'CLEAR';
+    badge.classList.remove('warn');
+    $('distBig').style.color = '#e2e8f0';
+  }
+  drawDistGraph();
+}
+
+function drawDistGraph() {
+  const rect = canvas.getBoundingClientRect();
+  const W = rect.width  || 300;
+  const H = rect.height || 96;
+  if (canvas.width !== Math.round(W * (window.devicePixelRatio||1))) resizeCanvas();
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0a0b0d';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid lines
+  ctx.strokeStyle = '#1d1f25';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = (H / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  const pad = 6, drawH = H - pad * 2;
+  function distY(d) { return pad + drawH * (1 - Math.min(d, DIST_MAX) / DIST_MAX); }
+
+  // Threshold line
+  const threshY = distY(threshold);
+  ctx.save();
+  ctx.setLineDash([3, 5]);
+  ctx.strokeStyle = 'rgba(239,68,68,0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, threshY); ctx.lineTo(W, threshY); ctx.stroke();
+  ctx.restore();
+
+  if (distHistory.length < 2) return;
+
+  const stepW = W / (MAX_HIST - 1);
+  const isWarn = currentDist !== null && currentDist <= threshold;
+  const lineColor = isWarn ? '#ef4444' : '#3b82f6';
+  const glowColor = isWarn ? 'rgba(239,68,68,' : 'rgba(59,130,246,';
+
+  // Area fill gradient
+  const grad = ctx.createLinearGradient(0, pad, 0, H);
+  grad.addColorStop(0, glowColor + '0.35)');
+  grad.addColorStop(0.5, glowColor + '0.12)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  ctx.beginPath();
+  for (let i = 0; i < distHistory.length; i++) {
+    const x = i * stepW, y = distY(distHistory[i]);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.lineTo((distHistory.length - 1) * stepW, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  for (let i = 0; i < distHistory.length; i++) {
+    const x = i * stepW, y = distY(distHistory[i]);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1.8;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Endpoint dot with glow
+  const lastVal = distHistory[distHistory.length - 1];
+  const lastX   = (distHistory.length - 1) * stepW;
+  const lastY   = distY(lastVal);
+  ctx.beginPath();
+  ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = lineColor;
+  ctx.shadowColor = lineColor;
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.round(rect.width  * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+  drawDistGraph();
+}
+
+/* ── GPS MAP ── */
+const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const DB_NAME = 'nrescue-tiles', DB_STORE = 'tiles', MAX_ZOOM = 17;
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(DB_STORE);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = e => rej(e);
+  });
+}
+async function dbGet(db, key) { return new Promise(res => { const r = db.transaction(DB_STORE,'readonly').objectStore(DB_STORE).get(key); r.onsuccess = e => res(e.target.result||null); r.onerror = () => res(null); }); }
+async function dbPut(db, key, blob) { return new Promise(res => { const tx = db.transaction(DB_STORE,'readwrite'); tx.objectStore(DB_STORE).put(blob,key); tx.oncomplete=()=>res(); tx.onerror=()=>res(); }); }
+async function dbCount(db) { return new Promise(res => { const r = db.transaction(DB_STORE,'readonly').objectStore(DB_STORE).count(); r.onsuccess=e=>res(e.target.result); r.onerror=()=>res(0); }); }
+
+let tileDB = null;
+openDB().then(db => { tileDB = db; dbCount(db).then(n => { if (n > 0) $('mapInfo').textContent = `${n.toLocaleString()} tiles cached`; }); });
+
+const OfflineTileLayer = L.TileLayer.extend({
+  createTile(coords, done) {
+    const img = document.createElement('img');
+    img.setAttribute('role', 'presentation');
+    const key = `${coords.z}/${coords.x}/${coords.y}`;
+    const sub = ['a','b','c'][Math.abs(coords.x + coords.y) % 3];
+    const url = TILE_URL.replace('{s}',sub).replace('{z}',coords.z).replace('{x}',coords.x).replace('{y}',coords.y);
+    (async () => {
+      if (tileDB) { const cached = await dbGet(tileDB, key); if (cached) { img.src = URL.createObjectURL(cached); setMapMode(true); done(null, img); return; } }
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error();
+        const blob = await resp.blob();
+        if (tileDB) await dbPut(tileDB, key, blob);
+        img.src = URL.createObjectURL(blob); setMapMode(false);
+      } catch {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const cx = c.getContext('2d'); cx.fillStyle = '#0e0f11'; cx.fillRect(0,0,256,256);
+        cx.strokeStyle = '#1d1f25'; cx.lineWidth = 1;
+        for (let i = 0; i <= 256; i += 32) { cx.beginPath(); cx.moveTo(i,0); cx.lineTo(i,256); cx.stroke(); cx.beginPath(); cx.moveTo(0,i); cx.lineTo(256,i); cx.stroke(); }
+        cx.fillStyle = '#2a2d38'; cx.font = '10px monospace'; cx.fillText(`${coords.z}/${coords.x}/${coords.y}`, 8, 20);
+        img.src = c.toDataURL(); setMapMode(true);
+      }
+      done(null, img);
+    })();
+    return img;
+  }
+});
+
+const gmap = L.map('map', { zoomControl: true, attributionControl: false }).setView([20, 0], 2);
+new OfflineTileLayer('', { maxZoom: 19, tileSize: 256 }).addTo(gmap);
+
+let isOfflineMode = false;
+function setMapMode(offline) { if (isOfflineMode === offline) return; isOfflineMode = offline; const b = $('mapModeBadge'); b.textContent = offline ? 'OFFLINE' : 'ONLINE'; b.classList.toggle('offline', offline); }
+
+const robotIcon = L.divIcon({ className: '', html: '<div class="robot-dot"></div>', iconSize: [14,14], iconAnchor: [7,7] });
+let robotMarker = null, trailLine = null, trailCoords = [], trailOn = true, gpsPts = 0;
+
+$('trailBtn').addEventListener('click', () => { trailOn = !trailOn; $('trailBtn').textContent = trailOn ? 'TRAIL' : 'NO TRAIL'; $('trailBtn').classList.toggle('on', trailOn); if (!trailOn && trailLine) { gmap.removeLayer(trailLine); trailLine = null; } if (trailOn && trailCoords.length > 1) drawTrail(); });
+
+function drawTrail() { if (trailLine) gmap.removeLayer(trailLine); trailLine = L.polyline(trailCoords, { color: '#3b82f6', weight: 2, opacity: .7, dashArray: '4,4' }).addTo(gmap); }
+function addHotspot(lat, lon, index, time) { const icon = L.divIcon({ className: '', html: '<div class="hotspot-dot"></div>', iconSize: [8,8], iconAnchor: [4,4] }); const timeStr = time.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }); L.marker([lat, lon], { icon }).bindPopup(`<div><div class="pop-coord">${lat.toFixed(6)}, ${lon.toFixed(6)}</div><div class="pop-time">Point #${index} &nbsp;·&nbsp; ${timeStr}</div></div>`, { maxWidth: 210 }).addTo(gmap); }
+
+function updateGPS(lat, lon) {
+  const now = new Date(); gpsPts++;
+  if (trailCoords.length > 0) { const prev = trailCoords[trailCoords.length - 1]; addHotspot(prev[0], prev[1], gpsPts - 1, now); }
+  trailCoords.push([lat, lon]);
+  if (!robotMarker) { robotMarker = L.marker([lat, lon], { icon: robotIcon }).addTo(gmap); gmap.setView([lat, lon], 17); }
+  else { robotMarker.setLatLng([lat, lon]); gmap.panTo([lat, lon]); }
+  if (trailOn && trailCoords.length > 1) drawTrail();
+  $('gpsDot').classList.add('on');
+  $('gpsCoords').innerHTML = `<span>${lat.toFixed(5)}</span>, <span>${lon.toFixed(5)}</span>`;
+  $('mapInfo').textContent = `FIX · ${gpsPts} pts`;
+}
+
+/* ── TILE CACHE ── */
+function tilesForBounds(bounds, zoom) {
+  function deg2tile(lat, lon, z) { const n = 2**z; const x = Math.floor((lon+180)/360*n); const y = Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n); return {x,y}; }
+  const nw = deg2tile(bounds.getNorth(), bounds.getWest(), zoom), se = deg2tile(bounds.getSouth(), bounds.getEast(), zoom);
+  const subs = ['a','b','c'], tiles = [];
+  for (let x = nw.x; x <= se.x; x++) for (let y = nw.y; y <= se.y; y++) { const s = subs[Math.abs(x+y)%3]; tiles.push({ key:`${zoom}/${x}/${y}`, url:TILE_URL.replace('{s}',s).replace('{z}',zoom).replace('{x}',x).replace('{y}',y) }); }
+  return tiles;
+}
+
+$('cacheBtn').addEventListener('click', async () => {
+  if (!tileDB) { alert('IndexedDB not available.'); return; }
+  const btn = $('cacheBtn'); if (btn.classList.contains('caching')) return;
+  const bounds = gmap.getBounds().pad(0.3), curZ = gmap.getZoom(), minZ = Math.max(2, curZ-2), maxZ = Math.min(MAX_ZOOM, curZ+3);
+  let allTiles = [];
+  for (let z = minZ; z <= maxZ; z++) allTiles = allTiles.concat(tilesForBounds(bounds, z));
+  if (allTiles.length > 2000) { if (!confirm(`Cache ~${allTiles.length} tiles (~${(allTiles.length*15/1024).toFixed(0)} MB)? Continue?`)) return; }
+  btn.classList.add('caching'); btn.textContent = '⏳ CACHING…';
+  const bar = $('cacheBar'); bar.style.width = '0%';
+  let done = 0;
+  const queue = [...allTiles];
+  async function cacheWorker() { while (queue.length > 0) { const tile = queue.shift(); try { if (!(await dbGet(tileDB, tile.key))) { const resp = await fetch(tile.url); if (resp.ok) await dbPut(tileDB, tile.key, await resp.blob()); } } catch {} done++; bar.style.width = Math.round(done/allTiles.length*100)+'%'; $('mapInfo').textContent = `Caching ${done}/${allTiles.length}…`; } }
+  await Promise.all(Array.from({ length: 6 }, cacheWorker));
+  btn.classList.remove('caching'); btn.classList.add('done'); btn.textContent = '✓ CACHED'; bar.style.background = '#22c55e';
+  const total = await dbCount(tileDB); $('mapInfo').textContent = `${total.toLocaleString()} tiles cached`;
+  setTimeout(() => { btn.classList.remove('done'); btn.textContent = '⬇ CACHE AREA'; bar.style.width = '0%'; bar.style.background = ''; }, 3000);
+});
+
+/* ── JOYSTICK ── */
+let joyMain = null, joySide = null;
+
+function makeJoystick(zoneId, lId, rId) {
+  const zone = $(zoneId);
+  if (!zone || zone.offsetWidth === 0) return null;
+  const nip = nipplejs.create({ zone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#3b82f6', size: zone.offsetWidth * 0.68, restOpacity: 1 });
+  nip.on('move', (_, d) => { if ($('autoMode').checked) return; const { l, r } = motorMix(d.vector.x, d.vector.y); $(lId).textContent = l; $(rId).textContent = r; sendSerial(d.vector.x.toFixed(2), d.vector.y.toFixed(2)); });
+  nip.on('end', () => { if ($('autoMode').checked) return; $(lId).textContent = '0'; $(rId).textContent = '0'; sendSerial('0.00', '0.00'); });
+  return nip;
+}
+
+function initJoysticks() {
+  if (joyMain) { joyMain.destroy(); joyMain = null; }
+  if (joySide) { joySide.destroy(); joySide = null; }
+  if (isDesktop()) joySide = makeJoystick('zone_joy_side', 'lS', 'rS');
+  else joyMain = makeJoystick('zone_joy', 'lM', 'rM');
+}
+
+['zone_joy', 'zone_joy_side'].forEach(id => { const el = $(id); if (el) el.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); });
+
+/* ── RADAR: pull radar_distance from /stats (same poll as YOLO) ──
+   The Python /stats route must include "radar_distance" in its JSON.
+   Add this to your backend stats() route:
+     "radar_distance": round(radar_distance, 1)
+   It is polled via startYoloPoll() when backend CONNECT is pressed.
+   Until connected the gauge shows -- (no fake data).
+─────────────────────────────────────────────────────────────────── */
+
+/* ── INIT & RESIZE ── */
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { initJoysticks(); gmap.invalidateSize(); resizeCanvas(); }, 160); });
+window.addEventListener('load', () => { initJoysticks(); setTimeout(() => { gmap.invalidateSize(); resizeCanvas(); }, 150); });
+</script>
+</body>
+</html>

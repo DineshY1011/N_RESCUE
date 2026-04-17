@@ -1,0 +1,178 @@
+import asyncio
+import serial
+import websockets
+import json
+import time
+import cv2
+import base64
+from ultralytics import YOLO
+from influxdb_client import InfluxDBClient, Point, WritePrecision
+from influxdb_client.client.write_api import SYNCHRONOUS
+
+# ── CONFIG ─────────────────────────────────────────
+SERIAL_PORT = "COM5"
+BAUD_RATE   = 115200
+WS_HOST     = "localhost"
+WS_PORT     = 8765
+
+ESP32_STREAM = "http://192.168.4.1:81/stream"
+
+# InfluxDB
+INFLUX_URL    = "http://localhost:8086"
+INFLUX_TOKEN  = "YOUR_TOKEN"
+INFLUX_ORG    = "N Rescue"
+INFLUX_BUCKET = "DetectionData"
+
+# ── GLOBAL STATE ───────────────────────────────────
+connected_clients = set()
+last_dist = 400
+threshold = 30
+auto_mode = False
+
+latest_yolo_conf = 0.0
+latest_frame_b64 = ""
+
+# Fusion weights
+W_YOLO  = 0.6
+W_RADAR = 0.4
+
+# ── INIT ───────────────────────────────────────────
+model = YOLO("yolov8n.pt")
+cap   = cv2.VideoCapture(ESP32_STREAM)
+
+influx_client = InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG)
+write_api = influx_client.write_api(write_options=SYNCHRONOUS)
+
+# ── FUSION FUNCTIONS ───────────────────────────────
+def radar_conf_from_distance(dist):
+    if dist < 75:
+        return 1.0
+    elif dist < 150:
+        return 0.7
+    elif dist < 250:
+        return 0.4
+    else:
+        return 0.0
+
+def fused_score(yolo_conf, dist):
+    return min(1.0, (W_YOLO * yolo_conf) + (W_RADAR * radar_conf_from_distance(dist)))
+
+def classify_presence(score):
+    if score < 0.2:
+        return "NO HUMAN"
+    elif score < 0.4:
+        return "LOW"
+    elif score < 0.6:
+        return "MODERATE"
+    elif score < 0.8:
+        return "HIGH"
+    else:
+        return "VERY HIGH"
+
+# ───────────────────────────────────────────────────
+# YOLO THREAD
+# ───────────────────────────────────────────────────
+async def vision_loop():
+    global latest_yolo_conf, latest_frame_b64
+
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            await asyncio.sleep(0.1)
+            continue
+
+        results = model(frame, imgsz=320, classes=[0], verbose=False)
+        boxes = results[0].boxes
+
+        conf = 0.0
+        if boxes is not None and len(boxes) > 0:
+            conf = max(float(box.conf[0]) for box in boxes)
+
+        annotated = results[0].plot()
+        _, buf = cv2.imencode(".jpg", annotated)
+        latest_frame_b64 = base64.b64encode(buf).decode()
+        latest_yolo_conf = conf
+
+        await asyncio.sleep(0.03)
+
+# ───────────────────────────────────────────────────
+# SERIAL READER
+# ───────────────────────────────────────────────────
+async def serial_reader(ser):
+    global last_dist
+
+    while True:
+        if ser.in_waiting > 0:
+            line = ser.readline().decode().strip()
+
+            if line.startswith("DIST:"):
+                last_dist = int(line[5:])
+
+            if line.startswith("GPS:") and last_dist <= threshold:
+                lat, lon = map(float, line[4:].split(","))
+
+                point = (
+                    Point("detections")
+                    .tag("rover", "NRESCUE_01")
+                    .field("lat", lat)
+                    .field("lon", lon)
+                    .field("distance", float(last_dist))
+                    .time(time.time_ns(), WritePrecision.NS)
+                )
+                write_api.write(bucket=INFLUX_BUCKET, org=INFLUX_ORG, record=point)
+
+        await asyncio.sleep(0.01)
+
+# ───────────────────────────────────────────────────
+# WEBSOCKET HANDLER
+# ───────────────────────────────────────────────────
+async def ws_handler(websocket):
+    connected_clients.add(websocket)
+    print("Dashboard connected")
+
+    try:
+        async for message in websocket:
+            ser_instance.write(f"{message}\n".encode())
+    finally:
+        connected_clients.remove(websocket)
+
+# ───────────────────────────────────────────────────
+# BROADCAST LOOP (Fusion + Send to Dashboard)
+# ───────────────────────────────────────────────────
+async def broadcast_loop():
+    while True:
+        score = fused_score(latest_yolo_conf, last_dist)
+
+        payload = {
+            "frame": latest_frame_b64,
+            "yolo_conf": round(latest_yolo_conf, 2),
+            "distance": last_dist,
+            "fused_score": round(score, 2),
+            "presence": classify_presence(score)
+        }
+
+        if connected_clients:
+            await asyncio.gather(
+                *[ws.send(json.dumps(payload)) for ws in connected_clients],
+                return_exceptions=True
+            )
+
+        await asyncio.sleep(0.1)
+
+# ───────────────────────────────────────────────────
+# MAIN
+# ───────────────────────────────────────────────────
+async def main():
+    global ser_instance
+
+    ser_instance = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=0.1)
+
+    async with websockets.serve(ws_handler, WS_HOST, WS_PORT):
+        await asyncio.gather(
+            serial_reader(ser_instance),
+            vision_loop(),
+            broadcast_loop()
+        )
+
+if __name__ == "__main__":
+    asyncio.run(main())

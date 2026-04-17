@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ESP32-CAM YOLOv8 Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header .dot {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: #3fb950;
+      animation: pulse 1.5s infinite;
+    }
+
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    header span { color: #8b949e; font-size: 0.85rem; margin-left: auto; }
+
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50%      { opacity: 0.3; }
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      padding: 20px 32px;
+      flex: 1;
+    }
+
+    /* VIDEO PANEL */
+    .video-panel {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-title {
+      padding: 12px 16px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      border-bottom: 1px solid #30363d;
+    }
+
+    #video-frame {
+      width: 100%;
+      height: 480px;
+      object-fit: contain;
+      background: #010409;
+    }
+
+    #no-signal {
+      width: 100%;
+      height: 480px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8b949e;
+      font-size: 0.9rem;
+      background: #010409;
+    }
+
+    /* RIGHT PANEL */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    /* CONFIDENCE */
+    .conf-body {
+      padding: 20px 16px;
+    }
+
+    .conf-value {
+      font-size: 3rem;
+      font-weight: 700;
+      color: #3fb950;
+      line-height: 1;
+    }
+
+    .conf-label {
+      color: #8b949e;
+      font-size: 0.8rem;
+      margin-top: 4px;
+    }
+
+    .conf-bar-bg {
+      height: 8px;
+      background: #21262d;
+      border-radius: 4px;
+      margin-top: 14px;
+      overflow: hidden;
+    }
+
+    .conf-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1f6feb, #3fb950);
+      border-radius: 4px;
+      transition: width 0.4s ease, background 0.4s;
+    }
+
+    /* STATS */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: #30363d;
+    }
+
+    .stat-cell {
+      background: #161b22;
+      padding: 14px 16px;
+    }
+
+    .stat-num  { font-size: 1.4rem; font-weight: 700; color: #58a6ff; }
+    .stat-name { font-size: 0.75rem; color: #8b949e; margin-top: 2px; }
+
+    /* LOG */
+    .log-body {
+      padding: 0;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .log-body::-webkit-scrollbar { width: 4px; }
+    .log-body::-webkit-scrollbar-track { background: transparent; }
+    .log-body::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+
+    .log-entry {
+      padding: 8px 16px;
+      font-size: 0.78rem;
+      border-bottom: 1px solid #21262d;
+      color: #8b949e;
+      display: flex;
+      gap: 10px;
+    }
+
+    .log-entry .tag {
+      color: #3fb950;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .log-empty {
+      padding: 20px;
+      text-align: center;
+      color: #8b949e;
+      font-size: 0.8rem;
+    }
+
+    /* STATUS BAR */
+    .status-bar {
+      padding: 10px 32px;
+      background: #161b22;
+      border-top: 1px solid #30363d;
+      font-size: 0.78rem;
+      color: #8b949e;
+      display: flex;
+      gap: 24px;
+    }
+
+    .status-bar .ok  { color: #3fb950; }
+    .status-bar .err { color: #f85149; }
+
+    @media (max-width: 900px) {
+      .main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="conn-dot"></div>
+  <h1>ESP32-CAM · YOLOv8 Pose Detection</h1>
+  <span id="clock"></span>
+</header>
+
+<div class="main">
+
+  <!-- VIDEO -->
+  <div class="video-panel">
+    <div class="panel-title">📹 Live Annotated Feed</div>
+    <div id="no-signal">Waiting for stream…</div>
+    <img id="video-frame" style="display:none" alt="Live detection feed" />
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+
+    <!-- CONFIDENCE CARD -->
+    <div class="card">
+      <div class="panel-title">🎯 Confidence Score</div>
+      <div class="conf-body">
+        <div class="conf-value" id="conf-val">0.0%</div>
+        <div class="conf-label">Average detection confidence</div>
+        <div class="conf-bar-bg">
+          <div class="conf-bar-fill" id="conf-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATS CARD -->
+    <div class="card">
+      <div class="panel-title">📊 Session Stats</div>
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <div class="stat-num" id="stat-frames">0</div>
+          <div class="stat-name">Frames Processed</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-num" id="stat-detections">0</div>
+          <div class="stat-name">Total Detections</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-num" id="stat-fps">0</div>
+          <div class="stat-name">Dashboard FPS</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-num" id="stat-peak">0.0%</div>
+          <div class="stat-name">Peak Confidence</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOG CARD -->
+    <div class="card" style="flex:1">
+      <div class="panel-title">🖥️ Detection Log</div>
+      <div class="log-body" id="log-body">
+        <div class="log-empty">No detections yet…</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="status-bar">
+  <span>Backend: <span id="be-status" class="err">Disconnected</span></span>
+  <span>Stream: <span id="st-status" class="err">No Signal</span></span>
+  <span>Model: YOLOv8n-pose</span>
+  <span>ESP32 IP: 192.168.4.1</span>
+</div>
+
+<script>
+  const BACKEND = "http://localhost:5000";
+
+  // ── CLOCK ──
+  setInterval(() => {
+    document.getElementById("clock").textContent =
+      new Date().toLocaleTimeString();
+  }, 1000);
+
+  // ── STATS ──
+  let frameCount = 0, detectionCount = 0, peakConf = 0;
+  let lastFrameTime = Date.now(), fps = 0;
+
+  function updateStats(conf, logArr) {
+    frameCount++;
+    const now = Date.now();
+    fps = Math.round(1000 / (now - lastFrameTime));
+    lastFrameTime = now;
+
+    if (conf > 0) detectionCount++;
+    if (conf > peakConf) peakConf = conf;
+
+    document.getElementById("stat-frames").textContent     = frameCount;
+    document.getElementById("stat-detections").textContent = detectionCount;
+    document.getElementById("stat-fps").textContent        = fps;
+    document.getElementById("stat-peak").textContent       = peakConf.toFixed(1) + "%";
+  }
+
+  // ── CONFIDENCE UI ──
+  function updateConf(pct) {
+    document.getElementById("conf-val").textContent = pct.toFixed(1) + "%";
+    const bar = document.getElementById("conf-bar");
+    bar.style.width = pct + "%";
+    // color: green > 70, yellow > 40, red < 40
+    bar.style.background =
+      pct > 70 ? "linear-gradient(90deg,#1f6feb,#3fb950)" :
+      pct > 40 ? "linear-gradient(90deg,#e3b341,#d29922)" :
+                 "linear-gradient(90deg,#f85149,#da3633)";
+  }
+
+  // ── LOG UI ──
+  let renderedLog = [];
+  function updateLog(entries) {
+    if (!entries || entries.length === 0) return;
+    if (JSON.stringify(entries) === JSON.stringify(renderedLog)) return;
+    renderedLog = entries;
+
+    const body = document.getElementById("log-body");
+    body.innerHTML = entries.map(e => {
+      const parts = e.split("—");
+      return `<div class="log-entry">
+        <span class="tag">${parts[0] ? parts[0].trim() : ""}</span>
+        <span>${parts[1] ? parts[1].trim() : e}</span>
+      </div>`;
+    }).join("");
+  }
+
+  // ── VIDEO ──
+  const img       = document.getElementById("video-frame");
+  const noSignal  = document.getElementById("no-signal");
+
+  function setFrame(b64) {
+    if (!b64) return;
+    img.src = "data:image/jpeg;base64," + b64;
+    img.style.display = "block";
+    noSignal.style.display = "none";
+    document.getElementById("st-status").textContent  = "Live";
+    document.getElementById("st-status").className    = "ok";
+  }
+
+  // ── SERVER-SENT EVENTS ──
+  function connectSSE() {
+    const es = new EventSource(BACKEND + "/events");
+
+    es.onopen = () => {
+      document.getElementById("be-status").textContent = "Connected";
+      document.getElementById("be-status").className  = "ok";
+      document.getElementById("conn-dot").style.background = "#3fb950";
+    };
+
+    es.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      setFrame(data.frame);
+      updateConf(data.confidence);
+      updateLog(data.log);
+      updateStats(data.confidence, data.log);
+    };
+
+    es.onerror = () => {
+      document.getElementById("be-status").textContent = "Reconnecting…";
+      document.getElementById("be-status").className   = "err";
+      document.getElementById("conn-dot").style.background = "#f85149";
+      es.close();
+      setTimeout(connectSSE, 3000);
+    };
+  }
+
+  connectSSE();
+</script>
+
+</body>
+</html>
+```
+
+### Step 11: Open Dashboard
+Just open `index.html` directly in your browser — **no server needed** for the HTML file.
+```
+File → Open → index.html
+```
+Or drag-and-drop into Chrome/Firefox.
+
+---
+
+## PART 6: COMPLETE STARTUP SEQUENCE
+
+Follow **exactly** in this order every time:
+```
+Step 1 → Power the ESP32-CAM (via USB or 5V supply)
+Step 2 → Wait ~5 seconds for it to boot (check Serial Monitor)
+Step 3 → On your PC: connect to WiFi "ESP32-CAM-NET" (password: esp32pass)
+Step 4 → Verify: open browser → http://192.168.4.1:81/stream  (should show video)
+Step 5 → Run: python server.py
+Step 6 → Wait for "[INFO] Stream opened, detection running..."
+Step 7 → Open index.html in browser
+Step 8 → Dashboard goes LIVE  ✅
+```
+
+---
+
+## PART 7: TROUBLESHOOTING
+
+| Problem | Fix |
+|---|---|
+| Stream not opening | Verify IP in `server.py` matches Serial Monitor output |
+| "Camera init failed" | Check wiring, use 5V, press RST again |
+| Dashboard shows "Disconnected" | Ensure `server.py` is running and port 5000 is free |
+| Very low FPS | Reduce `FRAMESIZE_VGA` → `FRAMESIZE_QVGA` in ESP32 code |
+| CORS errors in browser | Flask-CORS is installed; check `pip install flask-cors` |
+| GPIO0 still grounded | ESP32 stuck in flash mode — remove wire, press RST |
+| PC has no internet | Expected! PC is on ESP32's hotspot, no internet bridge |
+
+---
+
+## PART 8: QUICK REFERENCE — KEY VALUES
+```
+ESP32 Hotspot SSID:    ESP32-CAM-NET
+ESP32 Hotspot Pass:    esp32pass
+ESP32 IP:              192.168.4.1
+Stream URL:            http://192.168.4.1:81/stream
+Python Backend:        http://localhost:5000
+SSE Events Endpoint:   http://localhost:5000/events
+MJPEG Feed:            http://localhost:5000/video_feed
+Dashboard:             Open index.html in browser (no server needed)
